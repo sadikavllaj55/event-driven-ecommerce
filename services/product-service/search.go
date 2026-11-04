@@ -88,6 +88,7 @@ func (s *Search) IndexProduct(p domain.Product) error {
 		"category_id":          categoryID,
 		"category_names":       categoryNames,
 		"image_url":            coverImage,
+		"created_at":           p.CreatedAt,
 	}
 
 	body, err := json.Marshal(doc)
@@ -124,7 +125,12 @@ func (s *Search) DeleteProduct(productID string) error {
 }
 
 // SearchProducts runs a full-text search with optional filters
-func (s *Search) SearchProducts(f service.SearchFilters) ([]map[string]any, error) {
+func (s *Search) SearchProducts(f service.SearchFilters) (*service.SearchResults, error) {
+	page, limit, offset := normalizeSearchPage(f.Page, f.Limit)
+	sort := f.Sort
+	if sort == "" {
+		sort = "newest"
+	}
 	fields := []string{"name^2", "brand^2", "category_names", "description", "seller_name"}
 	// Build the "must" clause (full-text search)
 	must := []map[string]any{}
@@ -185,6 +191,17 @@ func (s *Search) SearchProducts(f service.SearchFilters) ([]map[string]any, erro
 	}
 
 	// Combine into a bool query
+	sortFields := []map[string]any{}
+	switch sort {
+	case "cheapest":
+		sortFields = append(sortFields, map[string]any{"price_cents": map[string]string{"order": "asc"}})
+	case "most_expensive":
+		sortFields = append(sortFields, map[string]any{"price_cents": map[string]string{"order": "desc"}})
+	default:
+		sortFields = append(sortFields, map[string]any{"created_at": map[string]string{"order": "desc", "missing": "_last"}})
+	}
+	sortFields = append(sortFields, map[string]any{"id.keyword": map[string]string{"order": "desc"}})
+
 	esQuery := map[string]any{
 		"query": map[string]any{
 			"bool": map[string]any{
@@ -192,6 +209,9 @@ func (s *Search) SearchProducts(f service.SearchFilters) ([]map[string]any, erro
 				"filter": filter,
 			},
 		},
+		"from": offset,
+		"size": limit,
+		"sort": sortFields,
 	}
 
 	body, err := json.Marshal(esQuery)
@@ -215,6 +235,9 @@ func (s *Search) SearchProducts(f service.SearchFilters) ([]map[string]any, erro
 
 	var result struct {
 		Hits struct {
+			Total struct {
+				Value int `json:"value"`
+			} `json:"total"`
 			Hits []struct {
 				Source map[string]any `json:"_source"`
 			} `json:"hits"`
@@ -228,7 +251,25 @@ func (s *Search) SearchProducts(f service.SearchFilters) ([]map[string]any, erro
 	for _, hit := range result.Hits.Hits {
 		products = append(products, hit.Source)
 	}
-	return products, nil
+	return &service.SearchResults{
+		Products: products,
+		Total:    result.Hits.Total.Value,
+		Page:     page,
+		Limit:    limit,
+	}, nil
+}
+
+func normalizeSearchPage(page, limit int) (int, int, int) {
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 {
+		limit = 12
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	return page, limit, (page - 1) * limit
 }
 
 // termFilter builds an exact-match filter (uses .keyword for text fields)

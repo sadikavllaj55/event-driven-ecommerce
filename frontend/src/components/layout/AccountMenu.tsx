@@ -35,20 +35,19 @@ function ProfileIcon() {
   );
 }
 
-function BellIcon() {
+function ListingsIcon() {
   return (
     <MenuIcon>
-      <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-      <path d="M10 21h4" />
+      <rect x="4" y="5" width="16" height="15" rx="2" />
+      <path d="M8 5V3h8v2M8 10h8M8 15h5" />
     </MenuIcon>
   );
 }
 
-function MessageIcon() {
+function OrdersIcon() {
   return (
     <MenuIcon>
-      <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5 8 8 0 0 1-3.2-.7L4 20l1.7-4.1A7.4 7.4 0 0 1 5 12a7.5 7.5 0 0 1 7.5-7.5A7.5 7.5 0 0 1 20 11.5Z" />
-      <path d="M8.5 12h7" />
+      <path d="m12 3 9 5-9 5-9-5 9-5ZM3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5" />
     </MenuIcon>
   );
 }
@@ -83,13 +82,16 @@ export default function AccountMenu() {
     <Menu as="div" className="relative">
       <MenuButton
         aria-label={`Open account menu for ${displayName}`}
-        className="group inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--market-border)] bg-white p-1 shadow-sm transition hover:border-[var(--market-primary)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--market-primary)]/20"
+        className="group inline-flex h-11 items-center justify-center gap-1 rounded-full border border-[var(--market-border)] bg-white py-1 pl-1 pr-2 shadow-sm transition hover:border-[var(--market-primary)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--market-primary)]/20"
       >
         <Avatar
           url={profile?.avatar_url || undefined}
           name={displayName}
           size="sm"
         />
+        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-3 w-3 text-gray-500">
+          <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </MenuButton>
 
       <MenuItems
@@ -113,32 +115,26 @@ export default function AccountMenu() {
             Profile
           </Link>
         </MenuItem>
-        <MenuItem disabled>
-          <button
-            type="button"
-            className={`${itemClass} cursor-not-allowed text-gray-400`}
-            title="Notifications are not available yet"
-          >
-            <BellIcon />
-            <span className="flex-1">Notifications</span>
-            <span className="text-[10px] font-medium uppercase tracking-wide">
-              Unavailable
-            </span>
-          </button>
+        <MenuItem>
+          <Link to={ROUTES.myProducts} className={itemClass}>
+            <span className="text-[var(--market-primary)]"><ListingsIcon /></span>
+            My Listings
+          </Link>
         </MenuItem>
-        <MenuItem disabled>
-          <button
-            type="button"
-            className={`${itemClass} cursor-not-allowed text-gray-400`}
-            title="Messages are not available yet"
-          >
-            <MessageIcon />
-            <span className="flex-1">Messages</span>
-            <span className="text-[10px] font-medium uppercase tracking-wide">
-              Unavailable
-            </span>
-          </button>
+        <MenuItem>
+          <Link to={ROUTES.orders} className={itemClass}>
+            <span className="text-[var(--market-primary)]"><OrdersIcon /></span>
+            Orders
+          </Link>
         </MenuItem>
+        {user.role === 'admin' && (
+          <MenuItem>
+            <Link to={ROUTES.adminDashboard} className={`${itemClass} text-[var(--market-accent)]`}>
+              <span className="text-[var(--market-accent)]"><ProfileIcon /></span>
+              Admin
+            </Link>
+          </MenuItem>
+        )}
 
         <div className="my-1 border-t border-[var(--market-border)]" />
 

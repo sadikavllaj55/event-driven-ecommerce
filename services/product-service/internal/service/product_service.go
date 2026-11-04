@@ -29,12 +29,22 @@ type SearchFilters struct {
 	Gender     string
 	MinPrice   int
 	MaxPrice   int
+	Page       int
+	Limit      int
+	Sort       string
+}
+
+type SearchResults struct {
+	Products []map[string]any `json:"products"`
+	Total    int              `json:"total"`
+	Page     int              `json:"page"`
+	Limit    int              `json:"limit"`
 }
 
 // ProductSearch abstracts indexing and searching products
 type ProductSearch interface {
 	IndexProduct(p domain.Product) error
-	SearchProducts(f SearchFilters) ([]map[string]any, error)
+	SearchProducts(f SearchFilters) (*SearchResults, error)
 	DeleteProduct(productID string) error
 }
 
@@ -162,7 +172,7 @@ func (s *ProductService) Delete(ctx context.Context, id, sellerID string) error 
 }
 
 // Search runs a full-text product search via Elasticsearch
-func (s *ProductService) Search(ctx context.Context, f SearchFilters) ([]map[string]any, error) {
+func (s *ProductService) Search(ctx context.Context, f SearchFilters) (*SearchResults, error) {
 	return s.search.SearchProducts(f)
 }
 

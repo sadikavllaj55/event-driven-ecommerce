@@ -82,6 +82,12 @@ export const productSearchResultSchema = z
     image_url: hit.image_url ?? '',
     images: [],
   }));
+export const pagedProductSearchSchema = z.object({
+  products: productSearchResultSchema.array(),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  limit: z.number().int().positive(),
+});
 export const pagedProductsSchema = z.object({
   products: productSchema
     .array()

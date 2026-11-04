@@ -4,12 +4,14 @@ import type {
   orderStatusSchema,
   conditionSchema,
   productSearchResultSchema,
+  pagedProductSearchSchema,
 } from '../api/schemas';
 
 export type Role = z.infer<typeof roleSchema>;
 export type OrderStatus = z.infer<typeof orderStatusSchema>;
 export type ProductCondition = z.infer<typeof conditionSchema>;
 export type ProductSearchResult = z.infer<typeof productSearchResultSchema>;
+export type PagedProductSearch = z.infer<typeof pagedProductSearchSchema>;
 
 export interface ProductImage {
   id: string;

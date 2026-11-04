@@ -27,6 +27,10 @@ Private query keys include the user ID and are canceled and removed on auth chan
 
 Protected routes share an authentication guard; admin routes additionally check the role. These guards are UI controls, not a replacement for backend authorization. Secondary pages are lazy-loaded; route errors preserve the surrounding navigation.
 
+The header provides Browse and a primary Sell action for everyone; guests must log in before selling. Signed-in users also have Favorites and Cart links. Profile, My Listings, Orders, and role-gated Admin navigation live in the account dropdown. On mobile, Browse, Favorites, and Cart move into a keyboard-accessible navigation menu while Sell and the account control remain visible.
+
+Catalogue browsing supports price-range and condition filters, plus newest, cheapest, and most-expensive sorting. Filtered and sorted results are paginated by the product search API. Rating filters are not shown because the app does not yet have rating data.
+
 ## React Compiler
 
 The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).

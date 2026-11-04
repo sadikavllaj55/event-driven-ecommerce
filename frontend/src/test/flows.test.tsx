@@ -93,6 +93,52 @@ describe('frontend account and failure flows', () => {
     expect(await screen.findByText('Signed in successfully')).toBeInTheDocument();
   });
 
+  it('filters catalogue results by price and condition and supports sorted pagination', async () => {
+    const searchRequests: URLSearchParams[] = [];
+    server.use(
+      http.get(`${base}/products`, () =>
+        HttpResponse.json({ products: [product], total: 1, page: 1, limit: 12 }),
+      ),
+      http.get(`${base}/categories`, () => HttpResponse.json([])),
+      http.get(`${base}/products/search`, ({ request }) => {
+        searchRequests.push(new URL(request.url).searchParams);
+        return HttpResponse.json({
+          products: [indexedProduct],
+          total: 13,
+          page: Number(new URL(request.url).searchParams.get('page')),
+          limit: 12,
+        });
+      }),
+    );
+    renderApp(<ProductsPage />);
+    await screen.findByText('Blue jacket');
+
+    await userEvent.type(screen.getByRole('spinbutton', { name: 'Minimum price' }), '10');
+    await userEvent.type(screen.getByRole('spinbutton', { name: 'Maximum price' }), '25');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Condition' }), 'very_good');
+    await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
+    await waitFor(() => expect(searchRequests).toHaveLength(1));
+    expect(searchRequests[0].get('min_price')).toBe('1000');
+    expect(searchRequests[0].get('max_price')).toBe('2500');
+    expect(searchRequests[0].get('condition')).toBe('very_good');
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort products' }), 'cheapest');
+    await waitFor(() => expect(searchRequests.at(-1)?.get('sort')).toBe('cheapest'));
+    expect(searchRequests.at(-1)?.get('page')).toBe('1');
+    await userEvent.click(screen.getByRole('button', { name: /Next/ }));
+    await waitFor(() => expect(searchRequests.at(-1)?.get('page')).toBe('2'));
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sort products' }), 'most_expensive');
+    await waitFor(() => expect(searchRequests.at(-1)?.get('sort')).toBe('most_expensive'));
+    expect(searchRequests.at(-1)?.get('page')).toBe('1');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Minimum price' })).toHaveValue(null));
+    await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Maximum price' })).toHaveValue(null));
+    expect(screen.getByRole('combobox', { name: 'Condition' })).toHaveValue('');
+  });
+
   it('registers with full name and a normalized username and preserves verification flow', async () => {
     let submitted: unknown;
     server.use(
@@ -141,6 +187,9 @@ describe('frontend account and failure flows', () => {
     renderApp(<Layout />);
 
     expect(screen.getByRole('link', { name: 'Log in' })).toBeInTheDocument();
+    const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(within(navigation).getByRole('link', { name: 'Browse' })).toHaveAttribute('href', '/');
+    expect(within(navigation).getByRole('link', { name: 'Sell an item' })).toHaveAttribute('href', '/sell');
     expect(
       screen.queryByRole('button', { name: /open account menu/i }),
     ).not.toBeInTheDocument();
@@ -175,12 +224,12 @@ describe('frontend account and failure flows', () => {
       'href',
       '/profile',
     );
-    expect(
-      screen.getByRole('menuitem', { name: /notifications/i }),
-    ).toHaveAttribute('aria-disabled', 'true');
-    expect(
-      screen.getByRole('menuitem', { name: /messages/i }),
-    ).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: 'My Listings' })).toHaveAttribute('href', '/my-products');
+    expect(screen.getByRole('menuitem', { name: 'Orders' })).toHaveAttribute('href', '/orders');
+    expect(screen.queryByRole('menuitem', { name: /notifications|messages|admin/i })).not.toBeInTheDocument();
+    const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(within(navigation).queryByRole('link', { name: 'My Listings' })).not.toBeInTheDocument();
+    expect(within(navigation).queryByRole('link', { name: 'Orders' })).not.toBeInTheDocument();
 
     await user.keyboard('{Escape}');
     await waitFor(() =>
@@ -200,6 +249,50 @@ describe('frontend account and failure flows', () => {
     expect(
       screen.getByRole('link', { name: 'Log in' }),
     ).toBeInTheDocument();
+  });
+
+  it('keeps admin navigation in the account menu for admins', async () => {
+    localStorage.setItem('token', tokenFor('admin-1', 'admin'));
+    server.use(
+      http.get(`${base}/users/admin-1/profile`, () => HttpResponse.json({
+        id: 'admin-1', name: 'Admin', avatar_url: '', bio: '',
+        created_at: '2026-10-07T12:00:00Z',
+      })),
+    );
+    renderApp(<Layout />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Open account menu for Admin' }));
+    expect(screen.getByRole('menuitem', { name: 'Admin' })).toHaveAttribute('href', '/admin');
+  });
+
+  it('supports keyboard dismissal and closes mobile navigation after choosing a page', async () => {
+    localStorage.setItem('token', tokenFor('buyer-1'));
+    server.use(
+      http.get(`${base}/users/buyer-1/profile`, () => HttpResponse.json({
+        id: 'buyer-1', name: 'Alex Rivera', avatar_url: '', bio: '',
+        created_at: '2026-10-07T12:00:00Z',
+      })),
+    );
+    renderApp(
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<p>Browse page</p>} />
+          <Route path="/cart" element={<p>Cart page</p>} />
+        </Route>
+      </Routes>,
+    );
+    const user = userEvent.setup();
+    const menuButton = screen.getByRole('button', { name: 'Open navigation menu' });
+    await user.click(menuButton);
+    expect(screen.getByRole('menuitem', { name: 'Browse' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('menuitem', { name: 'Favorites' })).toHaveAttribute('href', '/favorites');
+    expect(screen.getByRole('menuitem', { name: 'Cart' })).toHaveAttribute('href', '/cart');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    expect(menuButton).toHaveFocus();
+    await user.click(menuButton);
+    await user.click(screen.getByRole('menuitem', { name: 'Cart' }));
+    expect(await screen.findByText('Cart page')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
   });
 
   it('shows profile initials in the avatar when no profile photo is set', async () => {
@@ -538,7 +631,7 @@ describe('frontend account and failure flows', () => {
         ]);
       }),
       http.get(`${base}/products/search`, () =>
-        HttpResponse.json([indexedProduct]),
+        HttpResponse.json({ products: [indexedProduct], total: 1, page: 1, limit: 12 }),
       ),
     );
     renderApp(<ProductsPage />);
@@ -577,7 +670,7 @@ describe('frontend account and failure flows', () => {
       }),
       http.get(`${base}/categories`, () => HttpResponse.json([])),
       http.get(`${base}/products/search`, () =>
-        HttpResponse.json([indexedProduct]),
+        HttpResponse.json({ products: [indexedProduct], total: 1, page: 1, limit: 12 }),
       ),
     );
     renderApp(<ProductsPage />);
@@ -653,7 +746,7 @@ describe('frontend account and failure flows', () => {
       ),
       http.get(`${base}/products/search`, ({ request }) => {
         searchRequests.push(new URL(request.url).searchParams);
-        return HttpResponse.json([indexedProduct]);
+        return HttpResponse.json({ products: [indexedProduct], total: 1, page: 1, limit: 12 });
       }),
     );
 

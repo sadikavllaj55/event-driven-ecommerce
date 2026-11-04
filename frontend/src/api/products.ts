@@ -2,14 +2,23 @@ import { api } from './client';
 import type {
   PagedProducts,
   Product,
-  ProductSearchResult,
+  PagedProductSearch,
   CreateProductInput,
 } from '../types';
 import {
   pagedProductsSchema,
   productSchema,
-  productSearchResultSchema,
+  pagedProductSearchSchema,
 } from './schemas';
+
+export interface ProductSearchOptions {
+  minPrice?: number;
+  maxPrice?: number;
+  condition?: string;
+  page?: number;
+  limit?: number;
+  sort?: 'newest' | 'cheapest' | 'most_expensive';
+}
 
 export const productApi = {
   // Browse (paginated)
@@ -25,11 +34,22 @@ export const productApi = {
     query: string,
     category?: string,
     gender?: string,
-  ): Promise<ProductSearchResult[]> => {
+    options: ProductSearchOptions = {},
+  ): Promise<PagedProductSearch> => {
     const res = await api.get<unknown>('/products/search', {
-      params: { q: query, category, gender },
+      params: {
+        q: query,
+        category,
+        gender,
+        min_price: options.minPrice,
+        max_price: options.maxPrice,
+        condition: options.condition,
+        page: options.page,
+        limit: options.limit,
+        sort: options.sort,
+      },
     });
-    return productSearchResultSchema.array().parse(res.data);
+    return pagedProductSearchSchema.parse(res.data);
   },
 
   // Single product

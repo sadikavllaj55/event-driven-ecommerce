@@ -14,6 +14,12 @@ import BrowseSearchBar, {
 } from '../components/BrowseSearchBar';
 import MemberSearchResults from '../components/MemberSearchResults';
 import CatalogueResults from '../components/CatalogueResults';
+import ProductFilters, {
+  type ProductFilterValues,
+} from '../components/ProductFilters';
+
+type ProductSort = 'newest' | 'cheapest' | 'most_expensive';
+const productSortOptions: ProductSort[] = ['newest', 'cheapest', 'most_expensive'];
 
 type ProductResults = Omit<PagedProducts, 'products'> & {
   products: ProductCardData[];
@@ -25,6 +31,12 @@ export default function ProductsPage() {
   const [searchMode, setSearchMode] = useState<SearchMode>('Catalogue');
   const [category, setCategory] = useState<string | null>(null);
   const [department, setDepartment] = useState<string | null>(null);
+  const [sort, setSort] = useState<ProductSort>('newest');
+  const [filters, setFilters] = useState<ProductFilterValues>({
+    minPrice: '',
+    maxPrice: '',
+    condition: '',
+  });
   const debouncedSearch = useDebounce(search, 400);
   const searchingMembers = searchMode === 'Members';
   const memberSearch = debouncedSearch.trim();
@@ -34,28 +46,41 @@ export default function ProductsPage() {
     enabled: searchingMembers && memberSearch !== '',
   });
 
-  // Filtering = any of search / category / department active
+  const hasPriceFilter = filters.minPrice !== '' || filters.maxPrice !== '';
   const isFiltering =
-    debouncedSearch.trim() !== '' || category !== null || department !== null;
+    debouncedSearch.trim() !== '' ||
+    category !== null ||
+    department !== null ||
+    hasPriceFilter ||
+    filters.condition !== '';
+  const useSearch = isFiltering || sort !== 'newest';
 
   const { data, isLoading, isError, isFetching } = useQuery<ProductResults>({
     enabled: !searchingMembers,
     queryKey: [
       ...queryKeys.products,
-      { page, search: debouncedSearch, category, department },
+      { page, search: debouncedSearch, category, department, filters, sort },
     ],
     queryFn: async () => {
-      if (isFiltering) {
-        const products = await productApi.search(
+      if (useSearch) {
+        const results = await productApi.search(
           debouncedSearch,
           category ?? undefined,
           department ?? undefined,
+          {
+            minPrice: filters.minPrice ? Math.round(Number(filters.minPrice) * 100) : undefined,
+            maxPrice: filters.maxPrice ? Math.round(Number(filters.maxPrice) * 100) : undefined,
+            condition: filters.condition || undefined,
+            page,
+            limit: PRODUCTS_PER_PAGE,
+            sort,
+          },
         );
         return {
-          products,
-          total: products.length,
-          page: 1,
-          limit: PRODUCTS_PER_PAGE,
+          products: results.products,
+          total: results.total,
+          page: results.page,
+          limit: results.limit,
         };
       }
       return productApi.list(page, PRODUCTS_PER_PAGE);
@@ -63,7 +88,7 @@ export default function ProductsPage() {
   });
 
   const totalPages =
-    data && !isFiltering ? Math.ceil(data.total / PRODUCTS_PER_PAGE) : 1;
+    data ? Math.ceil(data.total / PRODUCTS_PER_PAGE) : 1;
 
   return (
     <div className="mx-auto max-w-6xl">
@@ -122,6 +147,18 @@ export default function ProductsPage() {
             />
           </div>
         )}
+        {!searchingMembers && (
+          <ProductFilters
+            onApply={(nextFilters) => {
+              setFilters(nextFilters);
+              setPage(1);
+            }}
+            onReset={() => {
+              setFilters({ minPrice: '', maxPrice: '', condition: '' });
+              setPage(1);
+            }}
+          />
+        )}
       </section>
 
       <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
@@ -137,7 +174,7 @@ export default function ProductsPage() {
             : 'Browse items'}
           </h2>
         </div>
-        {!searchingMembers && data?.total !== undefined && !isFiltering && (
+        {!searchingMembers && data?.total !== undefined && (
           <p className="pb-1 text-sm text-gray-500">
             {data.total} {data.total === 1 ? 'piece' : 'pieces'} to discover
           </p>
@@ -153,17 +190,42 @@ export default function ProductsPage() {
           isFetching={membersQuery.isFetching}
         />
       ) : (
-        <CatalogueResults
-          products={data?.products}
-          isLoading={isLoading}
-          isError={isError}
-          isFetching={isFetching}
-          page={page}
-          totalPages={totalPages}
-          showPagination={!!data && !isFiltering && totalPages > 1}
-          onPrevious={() => setPage((current) => Math.max(1, current - 1))}
-          onNext={() => setPage((current) => Math.min(totalPages, current + 1))}
-        />
+        <>
+          <div className="mb-4 flex justify-end">
+            <label className="flex items-center gap-2 text-sm text-gray-600">
+              <span>Sort by</span>
+              <select
+                aria-label="Sort products"
+                value={sort}
+                onChange={(event) => {
+                  const nextSort = productSortOptions.find(
+                    (option) => option === event.currentTarget.value,
+                  );
+                  if (nextSort) {
+                    setSort(nextSort);
+                    setPage(1);
+                  }
+                }}
+                className="min-h-10 rounded-xl border border-[var(--market-border)] bg-white px-3 text-sm font-medium text-[var(--market-ink)] focus:outline-none focus:ring-4 focus:ring-[var(--market-primary)]/10"
+              >
+                <option value="newest">Newest</option>
+                <option value="cheapest">Cheapest</option>
+                <option value="most_expensive">Most expensive</option>
+              </select>
+            </label>
+          </div>
+          <CatalogueResults
+            products={data?.products}
+            isLoading={isLoading}
+            isError={isError}
+            isFetching={isFetching}
+            page={page}
+            totalPages={totalPages}
+            showPagination={!!data && totalPages > 1}
+            onPrevious={() => setPage((current) => Math.max(1, current - 1))}
+            onNext={() => setPage((current) => Math.min(totalPages, current + 1))}
+          />
+        </>
       )}
     </div>
   );

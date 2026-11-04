@@ -89,6 +89,34 @@ func (h *ProductHandler) health(w http.ResponseWriter, r *http.Request) {
 
 func (h *ProductHandler) search(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	page := atoiOrDefault(q.Get("page"), 1)
+	limit := atoiOrDefault(q.Get("limit"), 12)
+	sort := q.Get("sort")
+	if sort == "" {
+		sort = "newest"
+	}
+	if page < 1 || limit < 1 || limit > 100 {
+		writeError(w, http.StatusBadRequest, "invalid pagination")
+		return
+	}
+	if sort != "newest" && sort != "cheapest" && sort != "most_expensive" {
+		writeError(w, http.StatusBadRequest, "invalid sort")
+		return
+	}
+	minPrice, err := parseOptionalPrice(q.Get("min_price"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid minimum price")
+		return
+	}
+	maxPrice, err := parseOptionalPrice(q.Get("max_price"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid maximum price")
+		return
+	}
+	if minPrice > 0 && maxPrice > 0 && minPrice > maxPrice {
+		writeError(w, http.StatusBadRequest, "minimum price exceeds maximum price")
+		return
+	}
 
 	filters := service.SearchFilters{
 		Query:      q.Get("q"),
@@ -96,8 +124,11 @@ func (h *ProductHandler) search(w http.ResponseWriter, r *http.Request) {
 		Brand:      q.Get("brand"),
 		Condition:  q.Get("condition"),
 		Gender:     q.Get("gender"),
-		MinPrice:   atoiOrZero(q.Get("min_price")),
-		MaxPrice:   atoiOrZero(q.Get("max_price")),
+		MinPrice:   minPrice,
+		MaxPrice:   maxPrice,
+		Page:       page,
+		Limit:      limit,
+		Sort:       sort,
 	}
 
 	results, err := h.svc.Search(r.Context(), filters)
@@ -110,13 +141,15 @@ func (h *ProductHandler) search(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, results)
 }
 
-// atoiOrZero converts a string to int, returning 0 if empty/invalid
-func atoiOrZero(s string) int {
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		return 0
+func parseOptionalPrice(s string) (int, error) {
+	if s == "" {
+		return 0, nil
 	}
-	return n
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		return 0, errors.New("price must be a non-negative integer number of cents")
+	}
+	return n, nil
 }
 
 func (h *ProductHandler) list(w http.ResponseWriter, r *http.Request) {
