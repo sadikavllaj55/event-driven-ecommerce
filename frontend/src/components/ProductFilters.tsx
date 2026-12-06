@@ -1,4 +1,12 @@
 import { useState, type FormEvent } from 'react';
+import {
+  Field,
+  Label,
+  Listbox,
+  ListboxButton,
+  ListboxOption,
+  ListboxOptions,
+} from '@headlessui/react';
 import { CONDITIONS } from '../constants/product';
 
 export interface ProductFilterValues {
@@ -20,6 +28,7 @@ const emptyFilters: ProductFilterValues = {
 
 export default function ProductFilters({ onApply, onReset }: Props) {
   const [filters, setFilters] = useState(emptyFilters);
+  const selectedCondition = CONDITIONS.find(({ value }) => value === filters.condition);
   const min = filters.minPrice === '' ? undefined : Number(filters.minPrice);
   const max = filters.maxPrice === '' ? undefined : Number(filters.maxPrice);
   const hasInvalidRange =
@@ -78,20 +87,57 @@ export default function ProductFilters({ onApply, onReset }: Props) {
             />
           </div>
         </label>
-        <label className="text-xs font-medium text-gray-600">
-          Condition
-          <select
-            aria-label="Condition"
+        <Field className="min-w-0">
+          <Label className="text-xs font-medium text-gray-600">Condition</Label>
+          <Listbox
             value={filters.condition}
-            onChange={(event) => setFilters({ ...filters, condition: event.target.value })}
-            className="mt-1 min-h-11 w-full rounded-xl border border-[var(--market-border)] bg-white px-3 text-sm text-[var(--market-ink)] focus:outline-none focus:ring-4 focus:ring-[var(--market-primary)]/10"
+            onChange={(condition) => setFilters({ ...filters, condition })}
           >
-            <option value="">Any condition</option>
-            {CONDITIONS.map(({ value, label }) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-        </label>
+            {({ open }) => (
+              <>
+                <ListboxButton className="mt-1 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border border-[var(--market-border)] bg-white px-3 text-left text-sm font-medium text-[var(--market-ink)] transition-colors hover:border-[var(--market-primary)]/40 focus:outline-none focus-visible:border-[var(--market-primary)] focus-visible:ring-4 focus-visible:ring-[var(--market-primary)]/10">
+                  <span className={`flex min-w-0 items-center gap-2 ${selectedCondition ? '' : 'text-gray-500'}`}>
+                    {selectedCondition && (
+                      <span aria-hidden="true" className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
+                        {selectedCondition.icon}
+                      </span>
+                    )}
+                    <span className="truncate">{selectedCondition?.label ?? 'Any condition'}</span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`block h-2 w-2 translate-y-[-2px] rotate-45 border-b-2 border-r-2 border-gray-400 transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-[225deg]' : ''}`}
+                  />
+                </ListboxButton>
+                <ListboxOptions
+                  anchor={{ to: 'bottom', gap: 6 }}
+                  transition
+                  className="z-50 w-[var(--button-width)] origin-top rounded-xl border border-[var(--market-border)] bg-white p-1.5 shadow-lg outline-none transition duration-150 ease-out data-[closed]:-translate-y-1 data-[closed]:scale-[.98] data-[closed]:opacity-0 motion-reduce:transition-none"
+                >
+                  {[{ value: '', label: 'Any condition', icon: '' }, ...CONDITIONS].map((option) => (
+                    <ListboxOption
+                      key={option.value || 'any'}
+                      value={option.value}
+                      className="group flex min-h-10 cursor-pointer select-none items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm text-gray-700 outline-none data-[focus]:bg-[var(--market-primary-soft)] data-[focus]:text-[var(--market-ink)] data-[selected]:font-semibold data-[selected]:text-[var(--market-primary)]"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {option.icon && (
+                          <span aria-hidden="true" className="inline-flex h-5 w-5 shrink-0 items-center justify-center">
+                            {option.icon}
+                          </span>
+                        )}
+                        <span>{option.label}</span>
+                      </span>
+                      <span aria-hidden="true" className="hidden text-[var(--market-primary)] group-data-[selected]:block">
+                        ✓
+                      </span>
+                    </ListboxOption>
+                  ))}
+                </ListboxOptions>
+              </>
+            )}
+          </Listbox>
+        </Field>
         <button
           type="submit"
           disabled={hasInvalidRange}

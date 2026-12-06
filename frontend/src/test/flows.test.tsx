@@ -115,7 +115,8 @@ describe('frontend account and failure flows', () => {
 
     await userEvent.type(screen.getByRole('spinbutton', { name: 'Minimum price' }), '10');
     await userEvent.type(screen.getByRole('spinbutton', { name: 'Maximum price' }), '25');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Condition' }), 'very_good');
+    await userEvent.click(screen.getByRole('button', { name: /Condition/ }));
+    await userEvent.click(await screen.findByRole('option', { name: /Very good/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }));
     await waitFor(() => expect(searchRequests).toHaveLength(1));
     expect(searchRequests[0].get('min_price')).toBe('1000');
@@ -136,7 +137,7 @@ describe('frontend account and failure flows', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Minimum price' })).toHaveValue(null));
     await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Maximum price' })).toHaveValue(null));
-    expect(screen.getByRole('combobox', { name: 'Condition' })).toHaveValue('');
+    expect(screen.getByRole('button', { name: /Condition/ })).toHaveTextContent('Any condition');
   });
 
   it('registers with full name and a normalized username and preserves verification flow', async () => {
