@@ -15,7 +15,8 @@ services:
       retries: 5
 
   postgres:
-    image: postgres:16
+    # Same Debian base (glibc 2.41) as the previous postgres:16 image, so existing collations stay valid.
+    image: pgvector/pgvector:pg16-trixie
     container_name: ecommerce-postgres
     ports:
       - "5433:5432"
@@ -44,12 +45,14 @@ services:
       USER_SERVICE_URL: http://user-service:8082
       PRODUCT_SERVICE_URL: http://product-service:8083
       CART_SERVICE_URL: http://cart-service:8084
+      ASSISTANT_SERVICE_URL: http://assistant-service:8086
 
     depends_on:
       - order-service
       - user-service
       - product-service
       - cart-service
+      - assistant-service
 
   order-service:
     build: ./services/order-service
@@ -93,6 +96,8 @@ services:
     container_name: ecommerce-notification-service
     environment:
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      USER_SERVICE_URL: http://user-service:8082
+      SUPPORT_EMAIL: support@marketplace.local
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -212,6 +217,81 @@ services:
       timeout: 10s
       retries: 10
 
+  # --- AI assistant (docs/todo.md) ---
+
+  assistant-service:
+    build: ./services/assistant-service
+    container_name: ecommerce-assistant-service
+    ports:
+      - "8086:8086"
+    env_file:
+      - ./services/assistant-service/ollama/models.env
+    environment:
+      PORT: "8086"
+      LOG_LEVEL: info
+      # Default: native Ollama on the host (Metal GPU on macOS). With `--profile ai-gpu` use http://ollama:11434.
+      OLLAMA_URL: ${ASSISTANT_OLLAMA_URL:-http://host.docker.internal:11434}
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ecommerce
+      REDIS_URL: redis://redis:6379
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      PRODUCT_SERVICE_URL: http://product-service:8083
+      ORDER_SERVICE_URL: http://order-service:8081
+      CART_SERVICE_URL: http://cart-service:8084
+      USER_SERVICE_URL: http://user-service:8082
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # Containerized Ollama for Linux/NVIDIA servers: docker compose --profile ai-gpu up
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ecommerce-ollama
+    profiles: ["ai-gpu"]
+    ports:
+      - "11434:11434"
+    env_file:
+      - ./services/assistant-service/ollama/ollama.env
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: "4"
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # One-shot job: pulls the model portfolio and builds the custom model (idempotent).
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: ecommerce-ollama-init
+    profiles: ["ai-gpu"]
+    entrypoint: ["/bin/bash", "-c", "/scripts/pull-models.sh && /scripts/create-model.sh"]
+    environment:
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_CONFIG_DIR: /config
+    volumes:
+      - ./scripts/ollama:/scripts:ro
+      - ./services/assistant-service/ollama:/config
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
   # --- Dev tools (database/cache/search GUIs) ---
 
   adminer:
@@ -244,4 +324,5 @@ volumes:
   postgres_data:
   minio_data:
   es_data:
+  ollama_data:
 

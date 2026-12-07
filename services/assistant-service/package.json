@@ -1,0 +1,43 @@
+{
+  "name": "assistant-service",
+  "version": "0.1.0",
+  "description": "AI customer assistant (Ollama) for the event-driven marketplace",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/index.ts",
+    "dev": "node --env-file-if-exists=.env --watch src/index.ts",
+    "typecheck": "tsc",
+    "test": "node --test --test-timeout=30000 \"test/**/*.test.ts\"",
+    "kb:ingest": "node --env-file-if-exists=.env src/rag/cli.ts ingest",
+    "kb:eval": "node --env-file-if-exists=.env src/rag/cli.ts eval",
+    "test:integration": "node --test --test-timeout=60000 \"test/**/*.integration.test.ts\""
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/resources": "^3.1.2",
+    "@opentelemetry/sdk-node": "^0.302.0",
+    "@opentelemetry/semantic-conventions": "^1.45.0",
+    "amqplib": "^2.4.3",
+    "express": "^5.3.0",
+    "ioredis": "^6.1.1",
+    "ollama": "^0.6.4",
+    "pg": "^8.23.1",
+    "pgvector": "^0.3.1",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.8",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "pino-pretty": "^13.2.0",
+    "typescript": "^7.0.2"
+  }
+}
