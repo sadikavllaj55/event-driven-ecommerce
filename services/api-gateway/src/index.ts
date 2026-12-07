@@ -18,6 +18,8 @@ const PRODUCT_SERVICE_URL =
   process.env.PRODUCT_SERVICE_URL ?? 'http://localhost:8083';
 const CART_SERVICE_URL =
   process.env.CART_SERVICE_URL ?? 'http://localhost:8084';
+const ASSISTANT_SERVICE_URL =
+  process.env.ASSISTANT_SERVICE_URL ?? 'http://localhost:8086';
 const ORDER_SERVICE_URL =
   process.env.ORDER_SERVICE_URL ?? 'http://localhost:8081';
 
@@ -252,6 +254,29 @@ app.use('/cart', authenticate, injectUserId, gateway(CART_SERVICE_URL));
 
 // Orders (buyer identity via X-User-ID)
 app.use('/orders', authenticate, injectUserId, gateway(ORDER_SERVICE_URL));
+
+// AI assistant (identity via X-User-ID). Answers stream as Server-Sent Events: the proxy pipes them
+// through unbuffered (no compression middleware here) and allows long-lived responses.
+app.use(
+  '/assistant',
+  authenticate,
+  injectUserId,
+  createProxyMiddleware({
+    target: ASSISTANT_SERVICE_URL,
+    changeOrigin: true,
+    pathRewrite: (_path, req) => (req as Request).originalUrl,
+    proxyTimeout: 180_000,
+    timeout: 180_000,
+    on: {
+      proxyRes: (proxyRes) => {
+        if (String(proxyRes.headers['content-type'] ?? '').startsWith('text/event-stream')) {
+          proxyRes.headers['cache-control'] = 'no-cache, no-transform';
+          proxyRes.headers['x-accel-buffering'] = 'no';
+        }
+      },
+    },
+  }),
+);
 
 // ---------- Admin ----------
 // Admin dashboard — aggregates stats from all services (API composition pattern)
