@@ -240,15 +240,22 @@ CORS → Helmet → Rate limiter → JWT auth → RBAC/ownership → proxy (with
 
 A single topic exchange (`orders`) routes all events. Failed messages route to a **dead-letter queue**.
 
-| Event               | Published by | Consumed by                                   |
-| ------------------- | ------------ | --------------------------------------------- |
-| `user.registered`   | User         | Notification                                  |
-| `product.created`   | Product      | Inventory (registers stock)                   |
-| `order.created`     | Order        | Inventory                                     |
-| `stock.reserved`    | Inventory    | Payment, Order                                |
-| `stock.failed`      | Inventory    | Order, Notification                           |
-| `payment.succeeded` | Payment      | Order, Notification                           |
-| `payment.failed`    | Payment      | Order, Inventory (compensation), Notification |
+| Event                         | Published by | Consumed by                                              |
+| ----------------------------- | ------------ | -------------------------------------------------------- |
+| `user.registered`             | User         | Notification                                             |
+| `product.created`             | Product      | Inventory (registers stock), Assistant (product index)   |
+| `product.updated`             | Product      | Assistant (product index)                                |
+| `product.status_changed`      | Product      | Assistant (product index)                                |
+| `product.deleted`             | Product      | Assistant (product index)                                |
+| `order.created`               | Order        | Inventory, Assistant (order read model)                  |
+| `stock.reserved`              | Inventory    | Payment, Order, Assistant                                |
+| `stock.failed`                | Inventory    | Order, Notification, Assistant (proactive message)       |
+| `payment.succeeded`           | Payment      | Order, Notification, Assistant                           |
+| `payment.failed`              | Payment      | Order, Inventory (compensation), Notification, Assistant |
+| `assistant.handoff.requested` | Assistant    | Notification (support + customer emails)                 |
+| `kb.document.updated`         | KB editors   | Assistant (re-ingest knowledge base)                     |
+
+`product.updated` / `status_changed` / `deleted` are thin events (`event_id`, `product_id`, `status`, `occurred_at`; AMQP `message_id` = `event_id`). Consumers fetch the current state. Event handling in the assistant is described in [ADR 0007](./docs/adr/0007-event-driven-assistant.md).
 
 ---
 

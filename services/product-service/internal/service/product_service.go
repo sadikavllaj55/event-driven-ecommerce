@@ -10,9 +10,18 @@ import (
 
 // --- Dependencies (interfaces for dependency inversion) ---
 
+// Routing keys for product change events (consumed e.g. by the assistant's product indexer).
+const (
+	RoutingKeyProductUpdated       = "product.updated"
+	RoutingKeyProductStatusChanged = "product.status_changed"
+	RoutingKeyProductDeleted       = "product.deleted"
+)
+
 // EventPublisher abstracts publishing product events.
 type EventPublisher interface {
 	PublishProductCreated(productID string, stock int) error
+	// PublishProductChanged publishes product.updated / product.status_changed / product.deleted.
+	PublishProductChanged(routingKey, productID, status string) error
 }
 
 // ImageStorage abstracts uploading images (so the service doesn't depend on MinIO directly)
@@ -115,6 +124,7 @@ func (s *ProductService) Update(ctx context.Context, in ProductInput) (*domain.P
 	}
 	updated.SetDisplayPrice()
 	s.syncSearch(ctx, updated.ID) // keep the search copy in sync with edits
+	_ = s.publisher.PublishProductChanged(RoutingKeyProductUpdated, updated.ID, updated.Status)
 	return updated, nil
 }
 
@@ -168,6 +178,7 @@ func (s *ProductService) Delete(ctx context.Context, id, sellerID string) error 
 	}
 	// Remove from search index (best-effort)
 	_ = s.search.DeleteProduct(id)
+	_ = s.publisher.PublishProductChanged(RoutingKeyProductDeleted, id, domain.StatusDeleted)
 	return nil
 }
 
@@ -195,6 +206,8 @@ func (s *ProductService) SetStatus(ctx context.Context, id, sellerID, status str
 	} else {
 		_ = s.search.DeleteProduct(id)
 	}
+
+	_ = s.publisher.PublishProductChanged(RoutingKeyProductStatusChanged, id, status)
 
 	product.SetDisplayPrice()
 	return product, nil

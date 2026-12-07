@@ -6,6 +6,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/google/uuid"
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
@@ -13,6 +14,15 @@ const (
 	exchangeName             = "orders" // shared topic exchange
 	routingKeyProductCreated = "product.created"
 )
+
+// ProductChangedEvent is a thin notification (product.updated / product.status_changed /
+// product.deleted): consumers fetch the current state, so redelivery and reordering are harmless.
+type ProductChangedEvent struct {
+	EventID    string    `json:"event_id"`
+	ProductID  string    `json:"product_id"`
+	Status     string    `json:"status,omitempty"`
+	OccurredAt time.Time `json:"occurred_at"`
+}
 
 // ProductCreatedEvent is published when a seller creates a product
 type ProductCreatedEvent struct {
@@ -79,6 +89,35 @@ func (p *Publisher) PublishProductCreated(productID string, stock int) error {
 }
 
 // Close cleanly shuts down
+// PublishProductChanged publishes product.updated, product.status_changed or product.deleted.
+func (p *Publisher) PublishProductChanged(routingKey, productID, status string) error {
+	event := ProductChangedEvent{EventID: uuid.NewString(), ProductID: productID, Status: status, OccurredAt: time.Now().UTC()}
+	body, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	err = p.channel.PublishWithContext(ctx,
+		exchangeName, routingKey, false, false,
+		amqp.Publishing{
+			ContentType:  "application/json",
+			DeliveryMode: amqp.Persistent,
+			MessageId:    event.EventID, // consumers deduplicate on this
+			Body:         body,
+			Timestamp:    event.OccurredAt,
+		},
+	)
+	if err != nil {
+		log.Printf("Publish %s for product %s failed: %v", routingKey, productID, err)
+		return err
+	}
+	log.Printf("Published %s event for product %s", routingKey, productID)
+	return nil
+}
+
 func (p *Publisher) Close() {
 	if p.channel != nil {
 		p.channel.Close()
