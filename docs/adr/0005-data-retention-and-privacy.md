@@ -10,7 +10,7 @@ Conversations can contain personal data (names, addresses, phone numbers, order 
 ## Decision
 
 **Minimization before the model**
-- Redact emails, phone numbers, IBANs, card numbers, and street addresses with reversible placeholders (`<EMAIL_1>`) before any LLM call; restore them only in the user-visible output when needed.
+- Replace emails, phone numbers, IBANs, and card numbers with request-local reversible placeholders before any LLM call. The mapping stays in process memory, is never sent to a model or persisted, and placeholders are never restored into user-visible output.
 - Tools return only fields necessary for the answer (no emails, phones, password hashes, or 2FA secrets, ever).
 
 **Storage**
@@ -18,6 +18,7 @@ Conversations can contain personal data (names, addresses, phone numbers, order 
 |---|---|---|
 | Short-term context | Redis | 24 h TTL |
 | Conversations & messages | Postgres `assistant_messages` (redacted text) | **90 days**, then hard delete |
+| Tool-call audit | Postgres `assistant_tool_audit` (PII-redacted arguments) | Conversation retention; cascades on deletion |
 | Feedback (👍/👎 + comment) | Postgres | 12 months, unlinked from user after 90 days |
 | Support tickets / handoffs | Postgres | 24 months (customer-service obligation) |
 | Traces (Langfuse/OTel) | Self-hosted | 30 days, PII-redacted payloads |
@@ -42,6 +43,6 @@ Conversations can contain personal data (names, addresses, phone numbers, order 
 
 ## Implementation status (2026-12-07)
 
-Implemented in Phase 7 ([`src/memory/`](../../services/assistant-service/src/memory)): PII redaction of stored messages and summaries ([`guardrails/pii.ts`](../../services/assistant-service/src/guardrails/pii.ts)), Redis short-term memory with 24 h TTL, daily retention purge (conversations 90 days; feedback unlinked after 90 days, deleted after 12 months), delete one/all conversations, and opt-in long-term memory with view/forget/disable (disabling deletes all facts). Events carry no PII (`assistant.feedback.submitted` publishes ids and the rating, never the comment or user id).
+Implemented in Phases 7 and 9: request-local PII tokenization before model calls and PII redaction at rest ([`guardrails/pii.ts`](../../services/assistant-service/src/guardrails/pii.ts)), local Llama Guard input/output moderation, prompt-injection checks, untrusted-data delimiters, per-user tool limits, and PII-redacted tool-call audit records. Redis short-term memory has a 24 h TTL; the daily purge deletes conversations after 90 days, unlinks feedback after 90 days and deletes it after 12 months. Users can delete one or all conversations and manage opt-in long-term memory. Events carry no PII (`assistant.feedback.submitted` publishes ids and the rating, never the comment or user id).
 
-Still open: redaction **before** LLM calls (Phase 9), the `user.deleted` purge (user-service doesn't publish account deletion yet), and data export.
+Still open: the `user.deleted` purge (user-service doesn't publish account deletion yet), and data export.

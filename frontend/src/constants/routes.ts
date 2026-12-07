@@ -4,6 +4,7 @@
 
 export const ROUTES = {
   home: '/',
+  assistant: '/assistant',
   login: '/login',
   verify: '/verify',
   cart: '/cart',

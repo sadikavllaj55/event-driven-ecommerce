@@ -42,6 +42,7 @@ export function initialState(input: AgentInput): AgentState {
   return {
     input,
     message: input.message,
+    piiPlaceholders: input.piiPlaceholders ?? {},
     flags: [],
     classification: null,
     standaloneQuery: null,

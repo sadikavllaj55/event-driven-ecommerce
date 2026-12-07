@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import { createProxyMiddleware } from 'http-proxy-middleware';
 
 import { requestLogger } from './middleware/logger.ts';
-import { rateLimiter } from './middleware/rateLimiter.ts';
+import { createRateLimiter, rateLimiter } from './middleware/rateLimiter.ts';
 import { requireRole } from './middleware/rbac.ts';
 import cors from 'cors';
 
@@ -35,6 +35,12 @@ interface AuthedRequest extends Request {
 
 // ---------- App + global middleware ----------
 const app = express();
+const assistantRateLimiter = createRateLimiter({
+  limit: 20,
+  windowMs: 60_000,
+  key: (req) => (req as AuthedRequest).user?.sub,
+  onLimit: () => console.warn('assistant rate limit exceeded'),
+});
 app.use(helmet());
 app.use(
   cors({
@@ -261,6 +267,7 @@ app.use(
   '/assistant',
   authenticate,
   injectUserId,
+  assistantRateLimiter,
   createProxyMiddleware({
     target: ASSISTANT_SERVICE_URL,
     changeOrigin: true,

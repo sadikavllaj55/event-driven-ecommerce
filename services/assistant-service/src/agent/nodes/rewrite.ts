@@ -4,6 +4,7 @@ import { rewritePrompt, transcript } from '../prompts.ts';
 import { structuredChat } from '../structured.ts';
 import { LlmAbortedError } from '../../llm/router.ts';
 import { track, type AgentNode } from '../deps.ts';
+import { escapeUntrustedData } from '../../guardrails/untrusted.ts';
 
 const schema = z.object({ query: z.string().min(1).max(500) });
 
@@ -17,7 +18,7 @@ export const rewrite: AgentNode = async (state, deps, ctx) => {
       signal: ctx.signal,
       messages: [
         { role: 'system', content: rewritePrompt() },
-        { role: 'user', content: `${history ? `Conversation:\n${history}\n\n` : ''}Latest user message:\n${state.message}` },
+        { role: 'user', content: `${history ? `Conversation:\n${escapeUntrustedData(history)}\n\n` : ''}Latest user message:\n${escapeUntrustedData(state.message)}` },
       ],
     });
     track(state, result);

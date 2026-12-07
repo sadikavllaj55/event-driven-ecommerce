@@ -1,0 +1,763 @@
+openapi: 3.1.0
+info:
+  title: Assistant Service API
+  version: 1.0.0
+  description: |
+    API exposed through the authenticated API gateway at `/assistant`.
+    All routes require a bearer token. The gateway forwards the verified user
+    identity to the assistant service; clients must not send `X-User-ID`.
+    The gateway applies a limit of 20 requests per minute per user to all routes;
+    rate-limited responses include `Retry-After`.
+servers:
+  - url: http://localhost:8080
+    description: Local API gateway
+security:
+  - bearerAuth: []
+tags:
+  - name: Chat
+  - name: Conversations
+  - name: Actions
+  - name: Memory
+  - name: Notifications
+paths:
+  /assistant/chat:
+    post:
+      tags: [Chat]
+      summary: Send a message and stream the assistant response
+      description: |
+        Streams Server-Sent Events. Each frame has `event: <name>` and
+        `data: <JSON payload>` lines. Heartbeats are sent as `: ping`.
+        Event payloads omit the event name; see `x-sse-events` for their schemas.
+      operationId: streamAssistantChat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+                  description: User message; surrounding whitespace is trimmed. The default limit is 2000 characters and is configurable up to 10000.
+                conversationId:
+                  type: string
+                  format: uuid
+                  description: Omit to start a new conversation.
+      responses:
+        '200':
+          description: Event stream; the final event is normally `done`.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: "`no-cache, no-transform`"
+            X-Accel-Buffering:
+              schema:
+                type: string
+              description: "`no`"
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: UTF-8 SSE frames; see the event schemas below.
+              x-sse-events:
+                meta:
+                  $ref: '#/components/schemas/MetaEvent'
+                status:
+                  $ref: '#/components/schemas/StatusEvent'
+                token:
+                  $ref: '#/components/schemas/TokenEvent'
+                tool_call:
+                  $ref: '#/components/schemas/ToolCallEvent'
+                card:
+                  $ref: '#/components/schemas/CardEvent'
+                citation:
+                  $ref: '#/components/schemas/CitationEvent'
+                clarify:
+                  $ref: '#/components/schemas/ClarifyEvent'
+                handoff:
+                  $ref: '#/components/schemas/HandoffEvent'
+                revise:
+                  $ref: '#/components/schemas/ReviseEvent'
+                error:
+                  $ref: '#/components/schemas/StreamErrorEvent'
+                done:
+                  $ref: '#/components/schemas/DoneEvent'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /assistant/conversations:
+    get:
+      tags: [Conversations]
+      summary: List the current user's conversations
+      operationId: listAssistantConversations
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of conversations to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Conversations ordered by most recently updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conversations]
+                properties:
+                  conversations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ConversationSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Conversations]
+      summary: Delete all of the current user's conversations
+      operationId: deleteAssistantConversations
+      responses:
+        '200':
+          description: Number of conversations deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: integer
+                    minimum: 0
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /assistant/conversations/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Uuid'
+    get:
+      tags: [Conversations]
+      summary: Get a conversation and its messages
+      operationId: getAssistantConversation
+      responses:
+        '200':
+          description: Conversation and ordered message history.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Conversations]
+      summary: Delete a conversation
+      operationId: deleteAssistantConversation
+      responses:
+        '204':
+          description: Conversation deleted.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /assistant/messages/{id}/feedback:
+    parameters:
+      - $ref: '#/components/parameters/Uuid'
+    post:
+      tags: [Conversations]
+      summary: Submit or update feedback for an assistant message
+      operationId: submitAssistantFeedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [rating]
+              properties:
+                rating:
+                  type: string
+                  enum: [up, down]
+                comment:
+                  type: string
+                  maxLength: 500
+      responses:
+        '204':
+          description: Feedback saved.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /assistant/actions/{id}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/Uuid'
+    post:
+      tags: [Actions]
+      summary: Confirm and execute a pending assistant action
+      operationId: confirmAssistantAction
+      responses:
+        '200':
+          description: Action executed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The action expired or was already handled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionResult'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '502':
+          description: The action could not be executed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionResult'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /assistant/memory:
+    get:
+      tags: [Memory]
+      summary: Get the current user's memory settings and saved facts
+      operationId: getAssistantMemory
+      responses:
+        '200':
+          description: Memory settings and facts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, facts, availableKeys]
+                properties:
+                  enabled:
+                    type: boolean
+                  facts:
+                    type: object
+                    additionalProperties:
+                      type: string
+                  availableKeys:
+                    type: array
+                    items:
+                      type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/ServerError'
+    delete:
+      tags: [Memory]
+      summary: Delete all of the current user's saved memory
+      operationId: deleteAssistantMemory
+      responses:
+        '200':
+          description: Number of facts deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: integer
+                    minimum: 0
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /assistant/memory/settings:
+    put:
+      tags: [Memory]
+      summary: Enable or disable long-term assistant memory
+      operationId: setAssistantMemorySettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated memory setting.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /assistant/memory/{key}:
+    delete:
+      tags: [Memory]
+      summary: Delete one saved memory fact
+      operationId: deleteAssistantMemoryFact
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Fact deleted.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /assistant/notifications:
+    get:
+      tags: [Notifications]
+      summary: List the current user's assistant notifications
+      operationId: listAssistantNotifications
+      parameters:
+        - name: unread
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: Notifications and unread count.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [unread, notifications]
+                properties:
+                  unread:
+                    type: integer
+                    minimum: 0
+                  notifications:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Notification'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /assistant/notifications/{id}/read:
+    parameters:
+      - $ref: '#/components/parameters/Uuid'
+    post:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      operationId: markAssistantNotificationRead
+      responses:
+        '204':
+          description: Notification marked as read.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Uuid:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    ValidationError:
+      description: Request validation failed.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unauthorized:
+      description: Missing, invalid, or expired authentication.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: Resource not found for the current user.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    RateLimited:
+      description: Gateway or assistant admission limit exceeded; honor `Retry-After`.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    ServerError:
+      description: Unexpected server or downstream service error.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        requestId:
+          type: string
+        retry_after_seconds:
+          type: integer
+        issues:
+          type: array
+          items: {}
+      additionalProperties: true
+    MetaEvent:
+      type: object
+      required: [conversationId, messageId, promptVersion, schemaVersion]
+      properties:
+        conversationId:
+          type: string
+          format: uuid
+        messageId:
+          type: string
+          format: uuid
+        promptVersion:
+          type: string
+        schemaVersion:
+          const: 1
+    StatusEvent:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    TokenEvent:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+    ToolCallEvent:
+      type: object
+      required: [id, name, status]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+          enum: [started, succeeded, failed]
+    CardEvent:
+      type: object
+      required: [card]
+      properties:
+        card:
+          $ref: '#/components/schemas/Card'
+    Card:
+      type: object
+      required: [type, data]
+      properties:
+        type:
+          type: string
+          enum: [product, order_timeline, confirmation]
+        data: {}
+    CitationEvent:
+      type: object
+      required: [index, title, snippet]
+      properties:
+        index:
+          type: integer
+          minimum: 0
+        title:
+          type: string
+        url:
+          type: string
+          format: uri
+        snippet:
+          type: string
+    ClarifyEvent:
+      type: object
+      required: [question, options]
+      properties:
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+    HandoffEvent:
+      type: object
+      required: [ticketId, reason]
+      properties:
+        ticketId:
+          type: string
+        reason:
+          type: string
+    ReviseEvent:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+    StreamErrorEvent:
+      type: object
+      required: [code, message, retryable]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        retryable:
+          type: boolean
+    DoneEvent:
+      type: object
+      required: [finishReason, intent, models, usage, steps, latencyMs, ttftMs, cached]
+      properties:
+        finishReason:
+          type: string
+          enum: [answered, clarify, handoff, blocked, error, aborted]
+        intent:
+          type: [string, 'null']
+          enum:
+            - order_status
+            - product_search
+            - product_question
+            - cart_favorites
+            - policy_question
+            - selling_help
+            - account_help
+            - complaint
+            - chitchat
+            - out_of_scope
+            - null
+        models:
+          type: array
+          items:
+            type: string
+        usage:
+          type: object
+          required: [promptTokens, completionTokens]
+          properties:
+            promptTokens:
+              type: integer
+            completionTokens:
+              type: integer
+        steps:
+          type: array
+          items:
+            type: object
+            required: [node, ms]
+            properties:
+              node:
+                type: string
+              ms:
+                type: number
+        latencyMs:
+          type: number
+        ttftMs:
+          type: [number, 'null']
+        cached:
+          type: boolean
+    ConversationSummary:
+      type: object
+      required: [id, title, messageCount, createdAt, updatedAt, lastMessage]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: [string, 'null']
+        messageCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        lastMessage:
+          type: [string, 'null']
+    Conversation:
+      type: object
+      required: [id, title, createdAt, updatedAt, messages]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationMessage'
+    ConversationMessage:
+      type: object
+      required: [id, role, content, intent, finishReason, citations, cards, createdAt, feedback]
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        intent:
+          type: [string, 'null']
+        finishReason:
+          type: [string, 'null']
+          enum: [answered, clarify, handoff, blocked, error, aborted, null]
+        citations:
+          type: array
+          items: {}
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/Card'
+        createdAt:
+          type: string
+          format: date-time
+        feedback:
+          type: [string, 'null']
+          enum: [up, down, null]
+    ActionResult:
+      type: object
+      required: [ok, status, message]
+      properties:
+        ok:
+          type: boolean
+        status:
+          type: string
+          enum: [executed, not_found, failed]
+        message:
+          type: string
+        data: {}
+    Notification:
+      type: object
+      required: [id, type, orderId, createdAt, read, message, suggestedPrompt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          type: string
+        orderId:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        read:
+          type: boolean
+        message:
+          type: string
+        suggestedPrompt:
+          type: string

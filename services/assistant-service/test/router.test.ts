@@ -46,6 +46,7 @@ function fakeOllama(behaviors: Record<string, Behavior>) {
 const roles = (models: string[], firstTokenTimeoutMs = 100) => ({
   agent: { models, firstTokenTimeoutMs, totalTimeoutMs: 1_000 },
   router: { models, firstTokenTimeoutMs, totalTimeoutMs: 1_000 },
+  safety: { models, firstTokenTimeoutMs, totalTimeoutMs: 1_000 },
 });
 
 test('streams tokens, reports usage, and sends think:false only to thinking-capable models', async () => {

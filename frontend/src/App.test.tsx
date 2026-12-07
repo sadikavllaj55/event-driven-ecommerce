@@ -20,6 +20,12 @@ it('sends guests to login before mounting protected cart content', async () => {
   expect(screen.queryByText(/your cart/i)).not.toBeInTheDocument();
 });
 
+it('requires authentication before mounting the assistant', async () => {
+  renderApp(<App />, '/assistant');
+  await screen.findByRole('heading', { name: 'Log in' });
+  expect(screen.queryByRole('heading', { name: 'Assistant' })).not.toBeInTheDocument();
+});
+
 it('denies admin routes to buyers without fetching admin data', async () => {
   publicHandlers();
   localStorage.setItem('token', tokenFor('buyer-1'));

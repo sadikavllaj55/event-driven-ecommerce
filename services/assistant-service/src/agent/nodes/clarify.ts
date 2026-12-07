@@ -4,6 +4,7 @@ import { structuredChat } from '../structured.ts';
 import { t } from '../i18n.ts';
 import { LlmAbortedError } from '../../llm/router.ts';
 import { END, languageOf, track, type AgentNode } from '../deps.ts';
+import { escapeUntrustedData } from '../../guardrails/untrusted.ts';
 
 const schema = z.object({
   question: z.string().min(1).max(300),
@@ -25,7 +26,7 @@ export const clarify: AgentNode = async (state, deps, ctx) => {
         { role: 'system', content: clarifyPrompt(language) },
         {
           role: 'user',
-          content: `${history ? `Conversation:\n${history}\n\n` : ''}User: ${state.message}\nDetected intent: ${state.classification?.intent}`,
+          content: `${history ? `Conversation:\n${escapeUntrustedData(history)}\n\n` : ''}User: ${escapeUntrustedData(state.message)}\nDetected intent: ${state.classification?.intent}`,
         },
       ],
     });
@@ -36,8 +37,18 @@ export const clarify: AgentNode = async (state, deps, ctx) => {
     if (err instanceof LlmAbortedError) throw err;
     ctx.log.warn({ err: (err as Error).message }, 'clarify generation failed, using template');
   }
-  const { text } = deps.outputFilter.filter(question);
-  ctx.emit({ type: 'token', text });
-  ctx.emit({ type: 'clarify', question: text, options });
-  return { next: END, patch: { answer: text, finishReason: 'clarify' } };
+  const safeQuestion = deps.outputFilter.filter(question);
+  const safeOptions = options.map((option) => deps.outputFilter.filter(option).text).filter(Boolean);
+  const safe = Boolean(safeQuestion.text.trim()) && (await deps.outputFilter.isSafe?.([safeQuestion.text, ...safeOptions].join('\n'), ctx.signal) ?? true);
+  if (!safe) {
+    ctx.log.warn({ redactions: [...safeQuestion.redactions, 'unsafe_output'] }, 'clarification blocked by output guard');
+    question = t('clarify_fallback', language);
+    options = [];
+  } else {
+    question = safeQuestion.text;
+    options = safeOptions;
+  }
+  ctx.emit({ type: 'token', text: question });
+  ctx.emit({ type: 'clarify', question, options });
+  return { next: END, patch: { answer: question, finishReason: 'clarify' } };
 };

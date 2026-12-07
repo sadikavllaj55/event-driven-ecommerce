@@ -35,3 +35,45 @@ export function rateLimiter(req: Request, res: Response, next: NextFunction) {
 
   next();
 }
+
+export interface RateLimiterOptions {
+  limit: number;
+  windowMs: number;
+  key: (req: Request) => string | undefined;
+  onLimit?: () => void;
+  now?: () => number;
+}
+
+/** Fixed-window limiter for authenticated endpoints, keyed by the verified account identity. */
+export function createRateLimiter(options: RateLimiterOptions) {
+  const buckets = new Map<string, { count: number; resetAt: number }>();
+  let nextCleanup = 0;
+  const now = options.now ?? Date.now;
+
+  return (req: Request, res: Response, next: NextFunction) => {
+    const identity = options.key(req);
+    if (!identity?.trim()) return res.status(401).json({ error: 'authenticated identity is required' });
+
+    const timestamp = now();
+    if (timestamp >= nextCleanup) {
+      for (const [key, bucket] of buckets) if (bucket.resetAt <= timestamp) buckets.delete(key);
+      nextCleanup = timestamp + options.windowMs;
+    }
+
+    let bucket = buckets.get(identity);
+    if (!bucket || bucket.resetAt <= timestamp) {
+      bucket = { count: 0, resetAt: timestamp + options.windowMs };
+      buckets.set(identity, bucket);
+    }
+
+    if (bucket.count >= options.limit) {
+      const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - timestamp) / 1000));
+      options.onLimit?.();
+      res.setHeader('Retry-After', String(retryAfter));
+      return res.status(429).json({ error: 'assistant rate limit exceeded', retry_after_seconds: retryAfter });
+    }
+
+    bucket.count++;
+    next();
+  };
+}

@@ -53,7 +53,11 @@ test('conversations: ordered turns, PII redacted at rest, cache + Postgres fallb
   const store = new ConversationStore({ pool, cache, maxTurns: 4 });
   const user = randomUUID();
   const ctx = await store.open(user);
-  await store.saveTurn(user, ctx, 'my email is lena@example.com, card 4111 1111 1111 1111', record('Thanks!'));
+  const firstTurn = record('Thanks!');
+  firstTurn.toolCalls = [{ name: 'lookup', args: { contact: 'lena@example.com' }, ok: true, durationMs: 2 }];
+  await store.saveTurn(user, ctx, 'my email is lena@example.com, card 4111 1111 1111 1111', firstTurn);
+  const audit = await pool.query<{ arguments: Record<string, string> }>('SELECT arguments FROM assistant_tool_audit WHERE message_id = $1', [firstTurn.messageId]);
+  assert.deepEqual(audit.rows[0].arguments, { contact: '[email]' });
   const second = await store.open(user, ctx.conversationId);
   assert.deepEqual(second.turns[0], { role: 'user', content: 'my email is [email], card [card number]' });
   await store.saveTurn(user, second, 'second question', record('second answer'));
@@ -67,6 +71,8 @@ test('conversations: ordered turns, PII redacted at rest, cache + Postgres fallb
   assert.deepEqual(rows.map((r) => `${r.seq}${r.role[0]}`), ['1u', '2a', '3u', '4a', '5u', '6a']);
   await assert.rejects(store.open(randomUUID(), ctx.conversationId), ConversationNotFoundError);
   assert.equal((await store.list(user))[0].messageCount, 6);
+  await store.delete(user, ctx.conversationId);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM assistant_tool_audit WHERE message_id = $1', [firstTurn.messageId])).rows[0].n, 0);
 });
 
 test('rolling summarization folds older turns once history exceeds the budget', { skip }, async () => {

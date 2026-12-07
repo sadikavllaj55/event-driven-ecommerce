@@ -8,6 +8,7 @@ import { ConversationNotFoundError, type ConversationContext, type ConversationS
 import type { Logger } from '../../observability/logger.ts';
 import { HttpError } from '../middleware/errors.ts';
 import type { Semaphore } from '../../resilience/semaphore.ts';
+import { tokenizePII } from '../../guardrails/pii.ts';
 
 export function chatBodySchema(maxMessageChars: number) {
   // No client-supplied history: the server owns conversation memory (Phase 7).
@@ -38,6 +39,7 @@ export function chatRouter(assistant: Pick<Assistant, 'run'>, maxMessageChars: n
     const userId = req.ctx.userId;
     if (!userId) throw new HttpError(401, 'unauthorized', 'missing X-User-ID (requests must come through the API gateway)');
     const body = bodySchema.parse(req.body);
+    const tokenized = tokenizePII(body.message);
 
     let conversation: ConversationContext = { conversationId: body.conversationId ?? randomUUID(), isNew: !body.conversationId, summary: '', turns: [] };
     let facts: Record<string, string> = {};
@@ -83,7 +85,8 @@ export function chatRouter(assistant: Pick<Assistant, 'run'>, maxMessageChars: n
           conversationId: conversation.conversationId,
           messageId,
           userId,
-          message: body.message,
+          message: tokenized.text,
+          piiPlaceholders: tokenized.placeholders,
           history: conversation.turns,
           summary: conversation.summary,
           memory: facts,
@@ -115,7 +118,7 @@ export function chatRouter(assistant: Pick<Assistant, 'run'>, maxMessageChars: n
             tokensIn: done.usage.promptTokens,
             tokensOut: done.usage.completionTokens,
           });
-          memory.afterTurn({ userId, conversationId: conversation.conversationId, userMessageId, message: body.message, log: req.ctx.log });
+          memory.afterTurn({ userId, conversationId: conversation.conversationId, userMessageId, message: tokenized.text, log: req.ctx.log });
         } catch (err) {
           // The user already has the answer; a persistence failure must not turn it into an error.
           req.ctx.log.error({ err }, 'failed to persist conversation turn');

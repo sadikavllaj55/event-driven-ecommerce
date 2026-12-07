@@ -14,7 +14,7 @@ export function normalizeLanguage(code: string | undefined): string {
   return /^[a-z]{2}$/.test(c) ? c : 'en';
 }
 
-type TemplateKey = 'confirm_action' | 'out_of_scope' | 'injection' | 'handoff' | 'blocked_empty' | 'blocked_too_long' | 'error' | 'clarify_fallback' | 'unverified';
+type TemplateKey = 'confirm_action' | 'out_of_scope' | 'injection' | 'handoff' | 'blocked_empty' | 'blocked_too_long' | 'blocked_unsafe' | 'error' | 'clarify_fallback' | 'unverified';
 
 const TEMPLATES: Record<string, Record<TemplateKey, string>> = {
   en: {
@@ -24,6 +24,7 @@ const TEMPLATES: Record<string, Record<TemplateKey, string>> = {
     handoff: "I've passed this to our support team, including our conversation so far. They usually reply within 24 hours by email.",
     blocked_empty: 'Could you type your question?',
     blocked_too_long: 'That message is a bit long for me. Could you shorten it to the main question?',
+    blocked_unsafe: "I can't help with that request. I can help with shopping, selling, orders, and your marketplace account.",
     error: 'Sorry, something went wrong on my side. Please try again in a moment.',
     clarify_fallback: 'Could you tell me a bit more about what you need?',
     unverified: "I couldn't verify that information, so I've asked our support team to help.",
@@ -35,6 +36,7 @@ const TEMPLATES: Record<string, Record<TemplateKey, string>> = {
     handoff: 'E kalova kërkesën te ekipi ynë i mbështetjes, së bashku me bisedën tonë. Zakonisht përgjigjen brenda 24 orësh me email.',
     blocked_empty: 'Mund ta shkruani pyetjen tuaj?',
     blocked_too_long: 'Mesazhi është pak i gjatë. Mund ta shkurtoni te pyetja kryesore?',
+    blocked_unsafe: 'Nuk mund të ndihmoj me këtë kërkesë. Mund t’ju ndihmoj me blerje, shitje, porosi dhe llogarinë tuaj.',
     error: 'Më vjen keq, diçka shkoi keq. Ju lutem provoni përsëri pas pak.',
     clarify_fallback: 'Mund të më tregoni pak më shumë se çfarë ju nevojitet?',
     unverified: 'Nuk munda ta verifikoj këtë informacion, prandaj i kërkova ndihmë ekipit tonë të mbështetjes.',
@@ -46,6 +48,7 @@ const TEMPLATES: Record<string, Record<TemplateKey, string>> = {
     handoff: 'Ich habe dein Anliegen samt unserem Gespräch an unser Support-Team weitergeleitet. Es antwortet in der Regel innerhalb von 24 Stunden per E-Mail.',
     blocked_empty: 'Magst du deine Frage eintippen?',
     blocked_too_long: 'Die Nachricht ist etwas lang. Kannst du sie auf die Hauptfrage kürzen?',
+    blocked_unsafe: 'Dabei kann ich dir nicht helfen. Ich helfe dir gern bei Einkauf, Verkauf, Bestellungen und deinem Marktplatzkonto.',
     error: 'Entschuldigung, da ist etwas schiefgelaufen. Bitte versuche es gleich noch einmal.',
     clarify_fallback: 'Kannst du mir etwas mehr darüber erzählen, was du brauchst?',
     unverified: 'Ich konnte diese Information nicht überprüfen und habe daher unser Support-Team um Hilfe gebeten.',

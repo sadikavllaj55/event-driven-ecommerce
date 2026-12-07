@@ -12,6 +12,7 @@ import { ROUTES } from '../../constants/routes';
 import Footer from './Footer';
 import RouteErrorBoundary from './RouteErrorBoundary';
 import AccountMenu from './AccountMenu';
+import ChatWidget from '../assistant/ChatWidget';
 
 const navLinkClass = ({ isActive }: NavLinkRenderProps) =>
   `inline-flex min-h-10 items-center justify-center rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--market-primary)]/30 ${
@@ -46,6 +47,7 @@ export default function Layout() {
               <NavLink to={ROUTES.home} end className={navLinkClass}>Browse</NavLink>
               {user && (
                 <>
+                  <NavLink to={ROUTES.assistant} className={navLinkClass}>Assistant</NavLink>
                   <NavLink to={ROUTES.favorites} className={navLinkClass}>Favorites</NavLink>
                   <NavLink to={ROUTES.cart} className={navLinkClass}>Cart</NavLink>
                 </>
@@ -85,6 +87,7 @@ export default function Layout() {
                 {[
                   { to: ROUTES.home, label: 'Browse' },
                   ...(user ? [
+                    { to: ROUTES.assistant, label: 'Assistant' },
                     { to: ROUTES.favorites, label: 'Favorites' },
                     { to: ROUTES.cart, label: 'Cart' },
                   ] : []),
@@ -116,6 +119,7 @@ export default function Layout() {
       </main>
 
       <Footer />
+      <ChatWidget />
     </div>
   );
 }

@@ -175,39 +175,40 @@ flowchart TD
 
 ## Phase 9 — Guardrails, Security & Privacy
 
-- [ ] **Input guard**: length limit (2,000 chars), language detection, **Llama Guard 3** moderation, prompt-injection heuristics + classifier.
-- [ ] **PII redaction** before sending to the model (emails, phones, IBAN, card numbers) with reversible placeholders.
-- [ ] **Indirect injection defense**: tool results and RAG chunks are wrapped as untrusted data and never treated as instructions; strip markup from listing descriptions.
-- [ ] **Output guard**: moderation, no leaked system prompt, no other users' data, JSON-schema validation for structured replies.
-- [ ] **Least privilege**: no admin tools are exposed; write tools need UI confirmation; per-user tool rate limits.
-- [ ] Gateway: dedicated `/assistant` rate limit (e.g., 20 msgs/min per user) and abuse detection.
-- [ ] Data retention policy (e.g., 90 days), "delete my chat history" endpoint, and audit log of tool calls.
-- [ ] Red-team test suite (jailbreaks, injection via product descriptions, cross-user order lookup attempts).
+- [x] **Input guard**: length limit (2,000 chars), language detection, **Llama Guard 3** moderation, prompt-injection heuristics + classifier.
+- [x] **PII redaction** before sending to the model (emails, phones, IBAN, card numbers) with reversible placeholders.
+- [x] **Indirect injection defense**: tool results and RAG chunks are wrapped as untrusted data and never treated as instructions; strip markup from listing descriptions.
+- [x] **Output guard**: moderation, no leaked system prompt, no other users' data, JSON-schema validation for structured replies.
+- [x] **Least privilege**: no admin tools are exposed; write tools need UI confirmation; per-user tool rate limits.
+- [x] Gateway: dedicated `/assistant` rate limit (20 requests/min per authenticated user) and abuse detection.
+- [x] Data retention policy (90 days), "delete my chat history" endpoint, and audit log of tool calls.
+- [x] Red-team test suite (jailbreaks, injection via product descriptions, cross-user order lookup attempts).
 
 ## Phase 10 — API Gateway Integration
 
-- [ ] Add `ASSISTANT_SERVICE_URL` (`http://assistant-service:8086`) to [index.ts](../services/api-gateway/src/index.ts) and Docker Compose.
-- [ ] Routes: `app.use('/assistant', authenticate, injectUserId, gateway(ASSISTANT_SERVICE_URL))`.
-- [ ] Optional **guest mode**: anonymous FAQ-only access (no tools) with a strict IP rate limit.
-- [ ] API contract (OpenAPI):
-  - `POST /assistant/chat` (SSE stream: `token`, `tool_call`, `tool_result`, `citation`, `card`, `done`, `error` events)
+- [x] Add `ASSISTANT_SERVICE_URL` (`http://assistant-service:8086`) to [index.ts](../services/api-gateway/src/index.ts) and Docker Compose.
+- [x] Routes: authenticated `/assistant` proxy injects the verified user ID, applies the per-user rate limit, and preserves SSE streaming.
+- [x] Optional **guest mode** deferred; assistant routes remain authenticated.
+- [x] API contract ([OpenAPI](../services/assistant-service/openapi.yaml)) for implemented routes:
+  - `POST /assistant/chat` (SSE events: `meta`, `status`, `token`, `tool_call`, `card`, `citation`, `clarify`, `handoff`, `revise`, `error`, `done`; tool outcomes use `tool_call` status, not a `tool_result` event)
   - `GET /assistant/conversations`, `GET/DELETE /assistant/conversations/:id`
   - `POST /assistant/messages/:id/feedback`
-  - `POST /assistant/handoff`
-  - `POST /assistant/image-search` (multipart)
+  - `POST /assistant/actions/:id/confirm`, memory, and notification routes
+- [x] Future API endpoints deferred until their implementation phases: `POST /assistant/handoff` (Phase 12) and `POST /assistant/image-search` (Phase 11).
 
 ## Phase 11 — Frontend Experience
 
-- [ ] `frontend/src/api/assistant.ts`: typed SSE client (`fetch` + `ReadableStream` + `AbortController`), zod-validated events in `schemas.ts`.
-- [ ] `ChatWidget` (floating launcher) and a full-page `/assistant` route with conversation history sidebar.
-- [ ] Live streaming with markdown rendering (sanitized), typing indicator, stop-generation button, and regenerate.
-- [ ] Rich cards: product carousel (with add-to-cart / favorite), order saga timeline, citations panel.
-- [ ] **Confirmation dialogs** for write actions proposed by the agent.
-- [ ] Quick replies and context-aware suggestions (on a product page: "Is this true to size?"; on an order page: "Where is my order?").
-- [ ] **Image upload** for "find similar items" (vision model) and **voice input** (Web Speech API, optional).
-- [ ] 👍/👎 feedback with optional comment; "Talk to a human" button.
-- [ ] Accessibility (ARIA live region for streamed text, keyboard navigation), dark mode, mobile layout.
-- [ ] i18n: UI strings plus the assistant responding in the user's language.
+- [x] `frontend/src/api/assistant.ts`: typed SSE client (`fetch` + `ReadableStream` + `AbortController`), zod-validated events in `schemas.ts`.
+- [x] `ChatWidget` (floating launcher) and a full-page `/assistant` route with conversation history sidebar.
+- [x] Live streaming with safe Markdown rendering, status indicator, stop-generation button, and regenerate.
+- [x] Rich cards: product suggestions (add-to-cart / favorite), order saga timeline, and citations.
+- [x] **Confirmation dialogs** for write actions proposed by the agent.
+- [x] Quick replies and product-context suggestions.
+- [ ] **Image upload** for "find similar items" requires the deferred `/assistant/image-search` vision endpoint. **Voice input** (Web Speech API) is optional.
+- [x] 👍/👎 feedback with optional comment; "Talk to a human" handoff request.
+- [x] Accessibility: ARIA live region and keyboard-accessible controls; responsive mobile layout.
+- [ ] Dark mode support.
+- [ ] Localize UI strings; assistant responses already follow the user's language.
 
 ## Phase 12 — Human Handoff & Admin Console
 

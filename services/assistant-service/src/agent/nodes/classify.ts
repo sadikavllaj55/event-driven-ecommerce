@@ -3,6 +3,7 @@ import { INTENTS, type AgentState, type Classification } from '../types.ts';
 import { HUMAN_REQUEST, INTENT_POLICY } from '../policy.ts';
 import { classifierPrompt, transcript } from '../prompts.ts';
 import { normalizeLanguage } from '../i18n.ts';
+import { escapeUntrustedData } from '../../guardrails/untrusted.ts';
 import { structuredChat } from '../structured.ts';
 import { track, type AgentDeps, type AgentNode, type Transition } from '../deps.ts';
 
@@ -11,6 +12,7 @@ const schema = z.object({
   confidence: z.number().min(0).max(1),
   language: z.string(),
   wantsHuman: z.boolean(),
+  promptInjection: z.boolean().default(false),
   slots: z.object({
     orderId: z.string().nullable(),
     productId: z.string().nullable(),
@@ -23,7 +25,9 @@ const VAGUE_QUERY = /^(something|anything|stuff|things?|items?|an item|a product
 
 export const classify: AgentNode = async (state, deps, ctx) => {
   const history = transcript(state.input.history, 6, state.input.summary);
-  const user = history ? `Conversation so far:\n${history}\n\nLatest user message:\n${state.message}` : state.message;
+  const user = history
+    ? `Conversation so far:\n${escapeUntrustedData(history)}\n\nLatest user message:\n${escapeUntrustedData(state.message)}`
+    : escapeUntrustedData(state.message);
   const { data, result } = await structuredChat(deps.llm, schema, {
     role: 'router',
     task: 'classify',
@@ -42,8 +46,10 @@ export const classify: AgentNode = async (state, deps, ctx) => {
     language: normalizeLanguage(data.language),
     slots: { orderId: blank(data.slots.orderId), productId: blank(data.slots.productId), productQuery: productQuery && !VAGUE_QUERY.test(productQuery) ? productQuery : null },
   };
+  const flags = data.promptInjection && !state.flags.includes('prompt_injection') ? [...state.flags, 'prompt_injection'] : state.flags;
+  if (data.promptInjection && !state.flags.includes('prompt_injection')) ctx.log.warn({ source: 'classifier' }, 'prompt injection detected');
   ctx.log.debug({ classification }, 'classified');
-  return route({ ...state, classification }, deps, { classification });
+  return route({ ...state, classification, flags }, deps, { classification, flags });
 };
 
 /** Deterministic routing (ADR 0003): the model classifies, code decides where to go. */

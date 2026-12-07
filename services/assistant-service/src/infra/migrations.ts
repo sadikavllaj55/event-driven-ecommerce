@@ -173,6 +173,24 @@ const MIGRATIONS: Migration[] = [
         PRIMARY KEY (user_id, key)
       );`,
   },
+  {
+    id: '004_tool_audit',
+    sql: `
+      CREATE TABLE IF NOT EXISTS assistant_tool_audit (
+        id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        user_id         uuid NOT NULL,
+        conversation_id uuid NOT NULL REFERENCES assistant_conversations(id) ON DELETE CASCADE,
+        message_id      uuid NOT NULL REFERENCES assistant_messages(id) ON DELETE CASCADE,
+        call_index      integer NOT NULL,
+        tool_name       text NOT NULL,
+        arguments       jsonb NOT NULL DEFAULT '{}',
+        succeeded       boolean NOT NULL,
+        duration_ms     integer NOT NULL CHECK (duration_ms >= 0),
+        created_at      timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (message_id, call_index)
+      );
+      CREATE INDEX IF NOT EXISTS assistant_tool_audit_user ON assistant_tool_audit (user_id, created_at DESC);`,
+  },
 ];
 
 /** Applies pending migrations in order, serialized across replicas with an advisory lock. */

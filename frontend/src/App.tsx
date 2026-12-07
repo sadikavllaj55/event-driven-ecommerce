@@ -24,6 +24,7 @@ const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
 const EditProductPage = lazy(() => import('./pages/seller/EditProductPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const SellerShopPage = lazy(() => import('./pages/SellerShopPage'));
+const AssistantPage = lazy(() => import('./pages/AssistantPage'));
 
 function App() {
   return (
@@ -40,6 +41,7 @@ function App() {
         <Route path={ROUTES.faq} element={<FaqPage />} />
         <Route path={ROUTES.sellerShop} element={<SellerShopPage />} />
         <Route element={<RequireAuth />}>
+          <Route path={ROUTES.assistant} element={<AssistantPage />} />
           <Route path={ROUTES.cart} element={<CartPage />} />
           <Route path={ROUTES.orders} element={<OrdersPage />} />
           <Route path={ROUTES.favorites} element={<FavoritesPage />} />

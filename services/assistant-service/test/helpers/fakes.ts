@@ -39,7 +39,7 @@ export class FakeLlm implements LlmGateway {
     return {
       content,
       toolCalls,
-      model: req.role === 'agent' ? 'fake-agent' : 'fake-router',
+      model: req.role === 'agent' ? 'fake-agent' : req.role === 'safety' ? 'fake-safety' : 'fake-router',
       usage: { promptTokens: 10, completionTokens: 5 },
       fallbackUsed: false,
       durationMs: 1,

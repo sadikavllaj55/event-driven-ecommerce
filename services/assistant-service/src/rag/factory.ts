@@ -32,6 +32,12 @@ export function buildModelRouter(config: Config, logger: Logger, pool: OllamaHos
         totalTimeoutMs: config.LLM_ROUTER_TIMEOUT_MS,
         concurrency: parallel * 2,
       },
+      safety: {
+        models: [config.ASSISTANT_MODEL_SAFETY],
+        firstTokenTimeoutMs: config.LLM_ROUTER_TIMEOUT_MS,
+        totalTimeoutMs: config.LLM_ROUTER_TIMEOUT_MS,
+        concurrency: parallel * 2,
+      },
     },
   });
 }

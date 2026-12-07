@@ -122,6 +122,10 @@ export class ConversationStore {
       );
       if (rows[0].user_id !== userId) throw new ConversationNotFoundError('conversation not found');
       const seq = rows[0].message_count;
+      const toolCalls = a.toolCalls.map((call) => ({
+        ...call,
+        args: JSON.parse(redactPII(JSON.stringify(call.args)).text) as unknown,
+      }));
       await client.query('INSERT INTO assistant_messages (id, conversation_id, seq, role, content) VALUES ($1, $2, $3, $4, $5)', [
         userMessageId,
         ctx.conversationId,
@@ -140,7 +144,7 @@ export class ConversationStore {
           redactPII(a.answer).text,
           a.intent,
           a.finishReason,
-          JSON.stringify(a.toolCalls),
+          JSON.stringify(toolCalls),
           JSON.stringify(a.citations),
           JSON.stringify(a.cards),
           a.models,
@@ -150,6 +154,13 @@ export class ConversationStore {
           a.tokensOut,
         ],
       );
+      for (const [callIndex, call] of toolCalls.entries()) {
+        await client.query(
+          `INSERT INTO assistant_tool_audit (user_id, conversation_id, message_id, call_index, tool_name, arguments, succeeded, duration_ms)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [userId, ctx.conversationId, a.messageId, callIndex, call.name, JSON.stringify(call.args), call.ok, call.durationMs],
+        );
+      }
       await client.query('UPDATE assistant_conversations SET message_count = $2, updated_at = now() WHERE id = $1', [ctx.conversationId, seq + 2]);
       await client.query('COMMIT');
     } catch (err) {

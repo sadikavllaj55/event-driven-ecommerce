@@ -80,6 +80,8 @@ export interface AgentInput {
   messageId: string;
   userId: string;
   message: string;
+  /** Request-local reversibility map; never included in model inputs or persistence. */
+  piiPlaceholders?: Record<string, string>;
   /** Recent turns not covered by `summary` (server-side memory, Phase 7). */
   history: ChatTurn[];
   /** Rolling summary of older turns. */
@@ -104,6 +106,8 @@ export interface Grounding {
 export interface AgentState {
   input: AgentInput;
   message: string;
+  /** Request-local PII mapping; never passed to the LLM or persisted. */
+  piiPlaceholders: Record<string, string>;
   flags: string[];
   classification: Classification | null;
   /** English, self-contained query for retrieval/tools. */

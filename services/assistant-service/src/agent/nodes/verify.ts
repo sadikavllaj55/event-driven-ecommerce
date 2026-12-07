@@ -5,6 +5,8 @@ import { structuredChat } from '../structured.ts';
 import { LlmAbortedError } from '../../llm/router.ts';
 import { END, track, type AgentNode, type Transition } from '../deps.ts';
 import type { AgentState, Grounding, RunContext } from '../types.ts';
+import { escapeUntrustedData } from '../../guardrails/untrusted.ts';
+import { redactPII } from '../../guardrails/pii.ts';
 
 const schema = z.object({
   grounded: z.boolean(),
@@ -14,12 +16,12 @@ const schema = z.object({
 /** Self-check (ADR 0003): judge the answer against retrieved chunks and tool results; one regeneration, then handoff. */
 export const verify: AgentNode = async (state, deps, ctx) => {
   // The user's own statements and saved preferences are legitimate sources ("noted: you wear size M").
-  const memory = Object.entries(state.input.memory ?? {}).map(([k, v]) => `USER PREFERENCE ${k}: ${v}`);
+  const memory = Object.entries(state.input.memory ?? {}).map(([k, v]) => `USER PREFERENCE ${escapeUntrustedData(k)}: ${escapeUntrustedData(v)}`);
   const sources = [
-    `USER SAID: ${state.message}`,
+    `USER SAID: ${escapeUntrustedData(state.message)}`,
     ...memory,
-    ...state.chunks.map((c, i) => `[${i + 1}] ${c.title}: ${c.content}`),
-    ...state.tools.map((tr) => `TOOL ${tr.name}(${JSON.stringify(tr.args)}) -> ${tr.content}`),
+    ...state.chunks.map((c, i) => `[${i + 1}] ${escapeUntrustedData(c.title)}: ${escapeUntrustedData(c.content)}`),
+    ...state.tools.map((tr) => `TOOL ${tr.name}(${escapeUntrustedData(redactPII(JSON.stringify(tr.args)).text)}) -> ${escapeUntrustedData(tr.content)}`),
   ].join('\n');
 
   // English answers are checked lexically first; only sentences without lexical support reach the LLM judge.

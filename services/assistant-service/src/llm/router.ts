@@ -8,7 +8,7 @@ import { CircuitOpenError } from '../resilience/circuitBreaker.ts';
 export type { Message, Tool, ToolCall };
 
 /** agent = generation with tools; router = small/fast model for classify, rewrite, clarify, verify. */
-export type ModelRole = 'agent' | 'router';
+export type ModelRole = 'agent' | 'router' | 'safety';
 
 export interface LlmRequest {
   role: ModelRole;
@@ -100,7 +100,7 @@ export class ModelRouter implements LlmGateway {
         maxQueue: opts.roles[role].maxQueue ?? 32,
         maxWaitMs: opts.roles[role].maxWaitMs ?? 60_000,
       });
-    this.#limits = { agent: limit('agent', 2), router: limit('router', 4) };
+    this.#limits = { agent: limit('agent', 2), router: limit('router', 4), safety: limit('safety', 2) };
   }
 
   get hosts() {

@@ -42,6 +42,8 @@ export const configSchema = z.object({
   AGENT_MAX_TOOL_ITERATIONS: z.coerce.number().int().min(1).max(10).default(5),
   AGENT_MAX_PARALLEL_TOOLS: z.coerce.number().int().min(1).max(8).default(3),
   AGENT_TOOL_TIMEOUT_MS: duration.default(8_000),
+  AGENT_TOOL_RATE_LIMIT: z.coerce.number().int().min(1).default(60),
+  AGENT_TOOL_RATE_WINDOW_SECONDS: z.coerce.number().int().min(1).default(60),
   AGENT_HISTORY_TURNS: z.coerce.number().int().min(0).max(50).default(10),
   AGENT_MIN_INTENT_CONFIDENCE: z.coerce.number().min(0).max(1).default(0.55),
   AGENT_VERIFY_GROUNDING: z

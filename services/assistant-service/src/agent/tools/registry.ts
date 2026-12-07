@@ -4,6 +4,8 @@ import type { Logger } from '../../observability/logger.ts';
 import { withTimeout, TimeoutError } from '../../infra/timeout.ts';
 import type { Card } from '../types.ts';
 import type { PendingActionStore } from './pendingActions.ts';
+import type { ToolRateLimiter } from './rateLimiter.ts';
+import { redactPII } from '../../guardrails/pii.ts';
 
 export interface ToolContext {
   /** From the verified JWT via the gateway. Tools must use this, never an id from model arguments. */
@@ -57,10 +59,12 @@ export class ToolRegistry {
   readonly #tools = new Map<string, AgentTool>();
   readonly defaultTimeoutMs: number;
   readonly #pending: PendingActionStore | undefined;
+  readonly #rateLimiter: ToolRateLimiter | undefined;
 
-  constructor(tools: AgentTool[] = [], defaultTimeoutMs = 8_000, pending?: PendingActionStore) {
+  constructor(tools: AgentTool[] = [], defaultTimeoutMs = 8_000, pending?: PendingActionStore, rateLimiter?: ToolRateLimiter) {
     this.defaultTimeoutMs = defaultTimeoutMs;
     this.#pending = pending;
+    this.#rateLimiter = rateLimiter;
     for (const t of tools) this.register(t);
   }
 
@@ -92,6 +96,10 @@ export class ToolRegistry {
       // Returned to the model so it can correct its arguments.
       return { ok: false, content: JSON.stringify({ error: 'Invalid arguments', issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) }) };
     }
+    if (this.#rateLimiter && !(await this.#rateLimiter.consume(ctx.userId))) {
+      ctx.log.warn({ tool: name }, 'per-user tool rate limit exceeded');
+      return { ok: false, content: JSON.stringify({ error: 'Tool rate limit reached. Please try again later.' }) };
+    }
     if (tool.kind === 'write') return this.#propose(tool, parsed.data, ctx);
     try {
       const output = await this.#run(tool, ctx, (c) => tool.execute(parsed.data, c));
@@ -108,16 +116,29 @@ export class ToolRegistry {
 
   /** Executes a confirmed write action (called from the confirm endpoint, never by the model). */
   async confirm(actionId: string, ctx: Omit<ToolContext, 'conversationId'>): Promise<ConfirmResult> {
+    if (this.#rateLimiter && !(await this.#rateLimiter.consume(ctx.userId))) {
+      ctx.log.warn({ tool: 'confirm_action' }, 'per-user tool rate limit exceeded');
+      return { ok: false, status: 'failed', message: 'Too many assistant actions. Please try again later.' };
+    }
     const action = await this.#pending?.consume(actionId, ctx.userId);
     if (!action) return { ok: false, status: 'not_found', message: 'This action has expired or was already handled.' };
     const tool = this.#tools.get(action.tool);
     const parsed = tool?.schema.safeParse(action.args);
     if (!tool || tool.kind !== 'write' || !parsed?.success) return { ok: false, status: 'failed', message: 'This action is no longer available.' };
+    const audit = {
+      userId: ctx.userId,
+      conversationId: action.conversationId,
+      tool: action.tool,
+      actionId,
+      args: JSON.parse(redactPII(JSON.stringify(action.args)).text) as unknown,
+    };
+    const started = performance.now();
     try {
       const output = await this.#run(tool, { ...ctx, conversationId: action.conversationId }, (c) => tool.execute(parsed.data, c));
-      ctx.log.info({ tool: action.tool, actionId }, 'confirmed action executed');
+      ctx.log.info({ ...audit, status: 'executed', durationMs: Math.round(performance.now() - started) }, 'confirmed assistant tool action');
       return { ok: true, status: 'executed', message: action.label, data: output.data };
     } catch (err) {
+      ctx.log.warn({ ...audit, status: 'failed', durationMs: Math.round(performance.now() - started) }, 'confirmed assistant tool action failed');
       return { ok: false, status: 'failed', message: this.#errorMessage(action.tool, err, { ...ctx, conversationId: action.conversationId }) };
     }
   }

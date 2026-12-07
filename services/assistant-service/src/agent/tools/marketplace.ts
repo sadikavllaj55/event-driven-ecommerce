@@ -5,6 +5,7 @@ import { CategoryCatalog } from '../../clients/categories.ts';
 import { reciprocalRankFusion } from '../../rag/hybridRetriever.ts';
 import type { ProductSemanticSearch } from '../../products/semanticSearch.ts';
 import { defineTool, ToolInputError, type AgentTool, type ToolContext } from './registry.ts';
+import { redactPII } from '../../guardrails/pii.ts';
 
 // ---------- formatting helpers (facts are computed here, not by the model) ----------
 
@@ -32,24 +33,25 @@ export function sanitize(text: string, max: number): string {
   return clean.length > max ? `${clean.slice(0, max)}…` : clean;
 }
 
+const listingText = (text: string | null | undefined, max: number) => (text ? redactPII(sanitize(text, max)).text || undefined : undefined);
 const isAvailable = (p: Product) => p.status === 'active' && p.stock > 0;
 
 export function productSummary(p: Product, detailed = false) {
   return {
     id: p.id,
-    name: sanitize(p.name, 120),
-    brand: p.brand || undefined,
+    name: listingText(p.name, 120),
+    brand: listingText(p.brand, 80),
     price: money(p.price_cents),
     originalPrice: p.original_price_cents ? money(p.original_price_cents) : undefined,
-    condition: CONDITION_LABEL[p.condition] ?? (p.condition || undefined),
-    size: p.size || undefined,
-    color: p.color || undefined,
-    gender: p.gender || undefined,
-    categories: p.category_names.length ? p.category_names : undefined,
+    condition: CONDITION_LABEL[p.condition] ?? listingText(p.condition, 80),
+    size: listingText(p.size, 40),
+    color: listingText(p.color, 60),
+    gender: listingText(p.gender, 40),
+    categories: p.category_names.length ? p.category_names.map((name) => listingText(name, 80)).filter((name): name is string => Boolean(name)) : undefined,
     available: isAvailable(p),
     url: `/products/${p.id}`,
     ...(detailed
-      ? { material: p.material || undefined, seller: p.seller_name || undefined, description: sanitize(p.description, 400) || undefined }
+      ? { material: listingText(p.material, 80), seller: listingText(p.seller_name, 120), description: listingText(p.description, 400) }
       : {}),
   };
 }
@@ -57,13 +59,13 @@ export function productSummary(p: Product, detailed = false) {
 function productCard(p: Product) {
   return {
     id: p.id,
-    name: p.name,
-    brand: p.brand,
+    name: listingText(p.name, 120),
+    brand: listingText(p.brand, 80),
     price: money(p.price_cents),
     priceCents: p.price_cents,
     imageUrl: p.image_url || p.images?.[0]?.image_url || null,
-    condition: CONDITION_LABEL[p.condition] ?? p.condition,
-    size: p.size || null,
+    condition: CONDITION_LABEL[p.condition] ?? listingText(p.condition, 80),
+    size: listingText(p.size, 40) ?? null,
     available: isAvailable(p),
     url: `/products/${p.id}`,
   };
@@ -128,7 +130,7 @@ function orderView(o: Order, products: Map<string, Product>) {
     total: money(o.total_cents),
     items: o.items.map((it) => ({
       productId: it.product_id,
-      name: products.get(it.product_id)?.name ?? 'Item no longer listed',
+      name: listingText(products.get(it.product_id)?.name, 120) ?? 'Item no longer listed',
       quantity: it.quantity,
       price: money(it.price_cents),
     })),

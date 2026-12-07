@@ -140,3 +140,149 @@ export const orderSchema = z.object({
   ),
   created_at: z.iso.datetime({ offset: true }),
 });
+
+export const assistantIntentSchema = z.enum([
+  'order_status',
+  'product_search',
+  'product_question',
+  'cart_favorites',
+  'policy_question',
+  'selling_help',
+  'account_help',
+  'complaint',
+  'chitchat',
+  'out_of_scope',
+]);
+export const assistantFinishReasonSchema = z.enum([
+  'answered',
+  'clarify',
+  'handoff',
+  'blocked',
+  'error',
+  'aborted',
+]);
+export const assistantCardSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('product'),
+    data: z.object({
+      products: z.array(
+        z.object({
+          id: z.string().min(1),
+          name: z.string().optional(),
+          brand: z.string().optional(),
+          price: z.string().optional(),
+          priceCents: z.number().optional(),
+          imageUrl: z.string().nullable().optional(),
+          condition: z.string().optional(),
+          size: z.string().nullable().optional(),
+          available: z.boolean().optional(),
+          url: z.string().optional(),
+        }).passthrough(),
+      ),
+    }).passthrough(),
+  }),
+  z.object({
+    type: z.literal('order_timeline'),
+    data: z.object({
+      timeline: z.array(
+        z.object({
+          step: z.string(),
+          label: z.string(),
+          state: z.enum(['done', 'current', 'failed', 'skipped', 'pending']),
+        }),
+      ),
+    }).passthrough(),
+  }),
+  z.object({
+    type: z.literal('confirmation'),
+    data: z.object({
+      actionId: z.uuid(),
+      tool: z.string(),
+      label: z.string(),
+      expiresAt: z.string(),
+    }).passthrough(),
+  }),
+]);
+export const assistantCitationSchema = z.object({
+  index: z.number().int(),
+  title: z.string(),
+  url: z.string().optional(),
+  snippet: z.string().optional(),
+});
+
+export const assistantStreamPayloadSchemas = {
+  meta: z.object({
+    conversationId: z.uuid(),
+    messageId: z.uuid(),
+    promptVersion: z.string(),
+    schemaVersion: z.literal(1),
+  }).strict(),
+  status: z.object({ message: z.string() }).strict(),
+  token: z.object({ text: z.string() }).strict(),
+  tool_call: z.object({
+    id: z.string(),
+    name: z.string(),
+    status: z.enum(['started', 'succeeded', 'failed']),
+  }).strict(),
+  card: z.object({ card: assistantCardSchema }).strict(),
+  citation: assistantCitationSchema.extend({ snippet: z.string() }).strict(),
+  clarify: z.object({
+    question: z.string(),
+    options: z.array(z.string()),
+  }).strict(),
+  handoff: z.object({ ticketId: z.string(), reason: z.string() }).strict(),
+  revise: z.object({ reason: z.string() }).strict(),
+  error: z.object({
+    code: z.string(),
+    message: z.string(),
+    retryable: z.boolean(),
+  }).strict(),
+  done: z.object({
+    finishReason: assistantFinishReasonSchema,
+    intent: assistantIntentSchema.nullable(),
+    models: z.array(z.string()),
+    usage: z.object({
+      promptTokens: z.number().int(),
+      completionTokens: z.number().int(),
+    }),
+    steps: z.array(z.object({ node: z.string(), ms: z.number() })),
+    latencyMs: z.number(),
+    ttftMs: z.number().nullable(),
+    cached: z.boolean(),
+  }).strict(),
+} as const;
+
+export const assistantConversationSummarySchema = z.object({
+  id: z.uuid(),
+  title: z.string().nullable(),
+  messageCount: z.number().int().nonnegative(),
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+  lastMessage: z.string().nullable(),
+});
+export const assistantConversationListSchema = z.object({
+  conversations: z.array(assistantConversationSummarySchema),
+});
+export const assistantConversationSchema = z.object({
+  id: z.uuid(),
+  title: z.string().nullable(),
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
+  messages: z.array(z.object({
+    id: z.uuid(),
+    role: z.enum(['user', 'assistant']),
+    content: z.string(),
+    intent: assistantIntentSchema.nullable(),
+    finishReason: assistantFinishReasonSchema.nullable(),
+    citations: z.array(z.unknown()),
+    cards: z.array(z.unknown()),
+    createdAt: z.iso.datetime({ offset: true }),
+    feedback: z.enum(['up', 'down']).nullable(),
+  })),
+});
+export const assistantActionResultSchema = z.object({
+  ok: z.boolean(),
+  status: z.enum(['executed', 'not_found', 'failed']),
+  message: z.string(),
+  data: z.unknown().optional(),
+});

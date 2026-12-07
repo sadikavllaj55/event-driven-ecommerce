@@ -130,6 +130,47 @@ test('loads server-side history and memory, persists the finished turn, then run
   );
 });
 
+test('tokenizes PII before model and post-turn memory calls while preserving a request-local map', async () => {
+  let modelMessage = '';
+  let placeholders: Record<string, string> | undefined;
+  let memoryMessage = '';
+  const memory: ChatMemory = {
+    conversations: {
+      async open(_userId, id) {
+        return { conversationId: id ?? 'new-id', isNew: !id, summary: '', turns: [] };
+      },
+      async saveTurn(_userId, _ctx, message) {
+        assert.equal(message, 'My email is alice@example.com');
+        return { userMessageId: 'message-1' };
+      },
+    },
+    factsFor: async () => ({}),
+    afterTurn: ({ message }) => {
+      memoryMessage = message;
+    },
+  };
+  const assistant: Pick<Assistant, 'run'> = {
+    run: async (input, emit) => {
+      modelMessage = input.message;
+      placeholders = input.piiPlaceholders;
+      emit({ type: 'done', finishReason: 'answered', intent: 'chitchat', models: [], usage: { promptTokens: 0, completionTokens: 0 }, steps: [], latencyMs: 1, ttftMs: 1, cached: false });
+      return { finishReason: 'answered', answer: 'Noted.', tools: [], classification: null } as never;
+    },
+  };
+  await withServer(
+    assistant,
+    async (base) => {
+      const response = await post(base, { message: 'My email is alice@example.com' });
+      assert.equal(response.status, 200);
+      await response.text();
+      assert.equal(modelMessage, 'My email is [PII_EMAIL_1]');
+      assert.deepEqual(placeholders, { '[PII_EMAIL_1]': 'alice@example.com' });
+      assert.equal(memoryMessage, modelMessage);
+    },
+    memory,
+  );
+});
+
 test('admission control: a full waiting line is rejected with 429 + Retry-After before the stream opens', async () => {
   const admission = new Semaphore({ name: 'chat', limit: 1, maxQueue: 1, maxWaitMs: 5_000 });
   const holder = await admission.acquire();

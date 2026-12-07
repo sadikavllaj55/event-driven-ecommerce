@@ -13,6 +13,7 @@ import { ToolRegistry } from './agent/tools/registry.ts';
 import { OutboxHandoffService } from './agent/handoff.ts';
 import { HeuristicInputGuard } from './guardrails/inputGuard.ts';
 import { RegexOutputFilter } from './guardrails/outputFilter.ts';
+import { LlamaGuardModerator } from './guardrails/moderation.ts';
 import { buildHostPool, buildKnowledgeBase, buildModelRouter } from './rag/factory.ts';
 import { RedisEmbeddingCache } from './rag/embeddingCache.ts';
 import { SemanticCache } from './cache/semanticCache.ts';
@@ -35,6 +36,7 @@ import { createSummarizer } from './memory/summarizer.ts';
 import { MarketplaceClient } from './clients/marketplace.ts';
 import { createMarketplaceTools } from './agent/tools/marketplace.ts';
 import { RedisPendingActionStore } from './agent/tools/pendingActions.ts';
+import { RedisToolRateLimiter } from './agent/tools/rateLimiter.ts';
 
 let config: Config;
 try {
@@ -72,6 +74,7 @@ const semanticCache = new SemanticCache({
   },
 });
 const admission = new Semaphore({ name: 'chat', limit: config.CHAT_MAX_CONCURRENT, maxQueue: config.CHAT_MAX_QUEUE, maxWaitMs: config.CHAT_MAX_WAIT_MS });
+const moderator = new LlamaGuardModerator(llmRouter);
 
 const outbox = new Outbox(pg);
 const relay = new OutboxRelay({ pool: pg, rabbit, logger });
@@ -106,14 +109,15 @@ const tools = new ToolRegistry(
   }),
   config.AGENT_TOOL_TIMEOUT_MS,
   new RedisPendingActionStore(redis),
+  new RedisToolRateLimiter(redis, config.AGENT_TOOL_RATE_LIMIT, config.AGENT_TOOL_RATE_WINDOW_SECONDS),
 );
 
 const assistant = new Assistant({
   llm: llmRouter,
   tools,
   retriever: kb.retriever,
-  inputGuard: new HeuristicInputGuard(config.MAX_MESSAGE_CHARS),
-  outputFilter: new RegexOutputFilter(),
+  inputGuard: new HeuristicInputGuard(config.MAX_MESSAGE_CHARS, moderator),
+  outputFilter: new RegexOutputFilter(moderator),
   handoff: handoffService,
   semanticCache: config.SEMANTIC_CACHE ? semanticCache : undefined,
   admission,
