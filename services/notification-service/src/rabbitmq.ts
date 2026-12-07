@@ -9,6 +9,7 @@ export const ROUTING_KEY_PAYMENT_SUCCEEDED = 'payment.succeeded';
 export const ROUTING_KEY_PAYMENT_FAILED = 'payment.failed';
 export const ROUTING_KEY_STOCK_FAILED = 'stock.failed';
 export const ROUTING_KEY_USER_REGISTERED = 'user.registered';
+export const ROUTING_KEY_ASSISTANT_HANDOFF = 'assistant.handoff.requested';
 
 export class RabbitMQ {
   private connection!: ChannelModel;
@@ -31,6 +32,7 @@ export class RabbitMQ {
       ROUTING_KEY_PAYMENT_FAILED,
       ROUTING_KEY_STOCK_FAILED,
       ROUTING_KEY_USER_REGISTERED,
+      ROUTING_KEY_ASSISTANT_HANDOFF,
     ];
 
     for (const key of keys) {

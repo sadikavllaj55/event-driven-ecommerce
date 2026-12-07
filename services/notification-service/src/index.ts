@@ -4,10 +4,49 @@ import {
   ROUTING_KEY_PAYMENT_FAILED,
   ROUTING_KEY_STOCK_FAILED,
   ROUTING_KEY_USER_REGISTERED,
+  ROUTING_KEY_ASSISTANT_HANDOFF,
 } from './rabbitmq.ts';
 
 const RABBIT_URL =
   process.env.RABBITMQ_URL ?? 'amqp://guest:guest@localhost:5672/';
+const USER_SERVICE_URL = process.env.USER_SERVICE_URL ?? 'http://localhost:8082';
+const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL ?? 'support@marketplace.local';
+
+// Handoff events carry no PII (assistant ADR 0005); the user's email is looked up at send time.
+async function lookupUser(userId: string): Promise<{ email?: string; name?: string } | null> {
+  try {
+    const res = await fetch(`${USER_SERVICE_URL}/users/${encodeURIComponent(userId)}`, { signal: AbortSignal.timeout(5000) });
+    return res.ok ? ((await res.json()) as { email?: string; name?: string }) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Simulate the support + customer emails for an assistant → human handoff
+async function sendHandoffEmails(event: any): Promise<void> {
+  const ticket = String(event.ticketId ?? '').slice(0, 8);
+  const lastUserMessage = [...(event.transcript ?? [])].reverse().find((m: any) => m.role === 'user')?.content ?? '';
+  console.log('');
+  console.log('📧 =============== SUPPORT HANDOFF ===============');
+  console.log(`   To: ${SUPPORT_EMAIL}`);
+  console.log(`   Subject: [Ticket ${ticket}] ${event.reason ?? 'handoff'} (${event.intent ?? 'unknown intent'}, ${event.language ?? 'en'})`);
+  console.log(`   User: ${event.userId} · Conversation: ${event.conversationId}`);
+  console.log(`   Last message: "${String(lastUserMessage).slice(0, 300)}"`);
+  console.log(`   Transcript: ${(event.transcript ?? []).length} message(s)`);
+  console.log('   ================================================');
+
+  const user = await lookupUser(event.userId);
+  if (user?.email) {
+    console.log('📧 =============== HANDOFF CONFIRMATION ===============');
+    console.log(`   To: ${user.email}`);
+    console.log(`   Subject: We've received your request (ticket ${ticket})`);
+    console.log(`   Hi ${user.name ?? 'there'}, our support team has your conversation and will reply within 24 hours.`);
+    console.log('   =====================================================');
+  } else {
+    console.log(`   (no email found for user ${event.userId}; customer confirmation skipped)`);
+  }
+  console.log('');
+}
 
 // Simulate sending a notification (email/SMS/push)
 function sendNotification(orderId: string, message: string): void {
@@ -56,6 +95,10 @@ async function main() {
 
       case ROUTING_KEY_USER_REGISTERED:
         sendVerificationEmail(event);
+        break;
+
+      case ROUTING_KEY_ASSISTANT_HANDOFF:
+        await sendHandoffEmails(event);
         break;
 
       default:
