@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocale } from '../localization/LocaleContext';
 
 interface Props {
   images: File[];
@@ -16,6 +17,7 @@ export default function ImageUploader({
   existingUrls = [],
   onRemoveExisting,
 }: Props) {
+  const { t } = useLocale();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const totalCount = images.length + existingUrls.length;
@@ -63,11 +65,10 @@ export default function ImageUploader({
         >
           <div className="text-3xl mb-2">📷</div>
           <p className="text-sm font-medium text-gray-700">
-            Drag & drop photos, or <span className="text-teal-600">browse</span>
+            {t('Drag & drop photos, or')} <span className="text-teal-600">{t('browse')}</span>
           </p>
           <p className="text-xs text-gray-400 mt-1">
-            {max > 1 ? `Up to ${max} images` : 'Single image'} · {totalCount}/
-            {max} added
+            {max > 1 ? t('Up to {max} images', { max }) : t('Single image')} · {t('{count} of {max} added', { count: totalCount, max })}
           </p>
         </button>
       )}
@@ -85,7 +86,7 @@ export default function ImageUploader({
                 <button
                   type="button"
                   onClick={() => onRemoveExisting(url)}
-                  aria-label="Remove existing photo"
+                  aria-label={t('Remove existing photo')}
                   className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-xs text-white opacity-100 transition-opacity hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:opacity-0 sm:group-hover:opacity-100 motion-reduce:transition-none"
                 >
                   ✕
@@ -103,14 +104,14 @@ export default function ImageUploader({
               <button
                 type="button"
                 onClick={() => remove(i)}
-                aria-label={`Remove photo ${i + 1}`}
+                aria-label={t('Remove photo {position}', { position: i + 1 })}
                 className="absolute right-1 top-1 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-xs text-white opacity-100 transition-opacity hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:opacity-0 sm:group-hover:opacity-100 motion-reduce:transition-none"
               >
                 ✕
               </button>
               {i === 0 && (
                 <span className="absolute bottom-1 left-1 bg-teal-600 text-white text-[10px] px-1.5 py-0.5 rounded">
-                  Cover
+                  {t('Cover')}
                 </span>
               )}
             </div>
@@ -131,6 +132,7 @@ export default function ImageUploader({
 }
 
 function ImagePreview({ file, position }: { file: File; position: number }) {
+  const { t } = useLocale();
   const imageRef = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const preview = URL.createObjectURL(file);
@@ -144,7 +146,7 @@ function ImagePreview({ file, position }: { file: File; position: number }) {
   return (
     <img
       ref={imageRef}
-      alt={`preview ${position}`}
+      alt={t('Preview {position}', { position })}
       className="w-full h-full object-cover"
     />
   );

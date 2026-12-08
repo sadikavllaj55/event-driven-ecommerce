@@ -23,4 +23,4 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 # tini forwards SIGTERM so graceful shutdown runs and reaps zombies.
 ENTRYPOINT ["/sbin/tini", "--"]
-CMD ["node", "src/index.ts"]
+CMD ["node", "--import", "./src/instrumentation.ts", "src/index.ts"]

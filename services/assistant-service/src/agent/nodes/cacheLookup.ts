@@ -5,9 +5,9 @@ const CHUNK = 24;
 /** Runs before classification: a hit is answered with zero LLM calls (streamed in chunks, with citations). */
 export const cacheLookup: AgentNode = async (state, deps, ctx) => {
   try {
-    const hit = await deps.semanticCache!.lookup(state.message, ctx.signal);
+    const hit = await deps.semanticCache!.lookup(state.message, ctx.signal, state.promptVersion);
     if (!hit) return { next: 'classify' };
-    ctx.log.info({ similarity: Number(hit.similarity.toFixed(3)), cachedQuestion: hit.question }, 'semantic cache hit');
+    ctx.log.info({ similarity: Number(hit.similarity.toFixed(3)) }, 'semantic cache hit');
     for (let i = 0; i < hit.answer.length; i += CHUNK) ctx.emit({ type: 'token', text: hit.answer.slice(i, i + CHUNK) });
     for (const c of hit.citations) ctx.emit({ type: 'citation', ...c });
     return {
@@ -21,7 +21,7 @@ export const cacheLookup: AgentNode = async (state, deps, ctx) => {
     };
   } catch (err) {
     if (ctx.signal.aborted) throw err;
-    ctx.log.warn({ err: (err as Error).message }, 'semantic cache lookup failed');
+    ctx.log.warn({ errType: (err as Error).name }, 'semantic cache lookup failed');
     return { next: 'classify' };
   }
 };

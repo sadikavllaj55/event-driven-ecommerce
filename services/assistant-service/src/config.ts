@@ -30,6 +30,8 @@ export const configSchema = z.object({
   ASSISTANT_MODEL_CUSTOM: z.string().min(1).default('marketplace-assistant'),
   // Optional next model in the agent chain (used on timeout/overload/missing model).
   ASSISTANT_MODEL_AGENT_FALLBACK: z.string().optional().transform((v) => v?.trim() || undefined),
+  ASSISTANT_MODEL_AGENT_LARGE: z.string().min(1).default('qwen3:14b'),
+  ONLINE_EVAL_SAMPLE_RATE: z.coerce.number().min(0).max(0.1).default(0.01),
   ASSISTANT_MODEL_ROUTER: z.string().min(1).default('qwen3:1.7b'),
   ASSISTANT_MODEL_EMBED: z.string().min(1).default('bge-m3'),
   ASSISTANT_MODEL_VISION: z.string().min(1).default('qwen2.5vl:7b'),
@@ -88,7 +90,37 @@ export const configSchema = z.object({
 
   OTEL_SERVICE_NAME: z.string().default('assistant-service'),
   // Tracing is enabled only when an OTLP endpoint is configured.
-  OTEL_EXPORTER_OTLP_ENDPOINT: z.url().optional(),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.url().optional(),
+  ),
+  LANGFUSE_BASE_URL: z.preprocess((value) => (value === '' ? undefined : value), z.url().optional()),
+  LANGFUSE_PUBLIC_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).optional()),
+  LANGFUSE_SECRET_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(1).optional()),
+}).superRefine((config, ctx) => {
+  const hasPublicKey = Boolean(config.LANGFUSE_PUBLIC_KEY);
+  const hasSecretKey = Boolean(config.LANGFUSE_SECRET_KEY);
+  if (hasPublicKey !== hasSecretKey) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [hasPublicKey ? 'LANGFUSE_SECRET_KEY' : 'LANGFUSE_PUBLIC_KEY'],
+      message: 'Both Langfuse project keys must be set together.',
+    });
+  }
+  if ((hasPublicKey || hasSecretKey) && !config.LANGFUSE_BASE_URL) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['LANGFUSE_BASE_URL'],
+      message: 'Required when Langfuse project keys are set.',
+    });
+  }
+  if ((hasPublicKey || hasSecretKey) && !config.OTEL_EXPORTER_OTLP_ENDPOINT) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['OTEL_EXPORTER_OTLP_ENDPOINT'],
+      message: 'Required to link Langfuse feedback to assistant traces.',
+    });
+  }
 });
 
 export type Config = z.infer<typeof configSchema>;

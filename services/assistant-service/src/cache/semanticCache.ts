@@ -37,7 +37,7 @@ export interface SemanticCacheOptions {
   redis: Redis;
   embedder: Embedder;
   /** Changes whenever cached answers could become wrong (prompt version + knowledge-base checksum). */
-  namespace: () => Promise<string>;
+  namespace: (promptVersion?: string) => Promise<string>;
   /**
    * Measured with bge-m3: different questions score up to 0.88 ("sell" vs "buy an item") while real
    * paraphrases score 0.67–0.92, so only near-identical wording (≥ 0.95) is served from cache.
@@ -59,13 +59,13 @@ export class SemanticCache {
 
   // One bucket per namespace: lookup runs before classification (no LLM on a hit), so intent and
   // language aren't known yet; entries carry them and only cacheable intents are ever stored.
-  async #key() {
-    return `assistant:scache:${await this.#o.namespace()}`;
+  async #key(promptVersion?: string) {
+    return `assistant:scache:${await this.#o.namespace(promptVersion)}`;
   }
 
-  async lookup(question: string, signal?: AbortSignal): Promise<CachedAnswer | null> {
+  async lookup(question: string, signal?: AbortSignal, promptVersion?: string): Promise<CachedAnswer | null> {
     const [raw, vector] = await Promise.all([
-      this.#o.redis.lrange(await this.#key(), 0, -1),
+      this.#o.redis.lrange(await this.#key(promptVersion), 0, -1),
       this.#o.embedder.embedQuery(question, signal),
     ]);
     let best: { e: Entry; s: number } | null = null;
@@ -78,8 +78,14 @@ export class SemanticCache {
     return { question: best.e.q, intent: best.e.i, language: best.e.l, answer: best.e.a, citations: best.e.c, similarity: best.s };
   }
 
-  async store(question: string, scope: { language: string; intent: string }, answer: string, citations: CachedAnswer['citations']): Promise<void> {
-    const key = await this.#key();
+  async store(
+    question: string,
+    scope: { language: string; intent: string },
+    answer: string,
+    citations: CachedAnswer['citations'],
+    promptVersion?: string,
+  ): Promise<void> {
+    const key = await this.#key(promptVersion);
     const vector = await this.#o.embedder.embedQuery(question);
     const entry: Entry = { q: question, v: Buffer.from(new Float32Array(vector).buffer).toString('base64'), a: answer, c: citations, i: scope.intent, l: scope.language, t: Date.now() };
     await this.#o.redis

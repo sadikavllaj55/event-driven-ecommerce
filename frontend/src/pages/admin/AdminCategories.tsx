@@ -8,10 +8,12 @@ import { ROUTES } from '../../constants/routes';
 import { getErrorMessage } from '../../utils/errors';
 import { queryKeys } from '../../api/queryKeys';
 import AdminCategoryNode from './AdminCategoryNode';
+import { useLocale } from '../../localization/LocaleContext';
 
 export default function AdminCategories() {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { t } = useLocale();
   const [newName, setNewName] = useState('');
 
   const { data: categories, isLoading } = useQuery({
@@ -33,10 +35,10 @@ export default function AdminCategories() {
     }) => categoryApi.create(name, parentId),
     onSuccess: () => {
       refresh();
-      toast.success('Category created');
+      toast.success(t('Category created'));
     },
     onError: (err) =>
-      toast.error(getErrorMessage(err, 'Failed to create category')),
+      toast.error(t(getErrorMessage(err, t('Failed to create category')))),
   });
 
   const update = useMutation({
@@ -51,25 +53,25 @@ export default function AdminCategories() {
     }) => categoryApi.update(id, name, parentId),
     onSuccess: () => {
       refresh();
-      toast.success('Category renamed');
+      toast.success(t('Category renamed'));
     },
     onError: (err) =>
-      toast.error(getErrorMessage(err, 'Failed to rename category')),
+      toast.error(t(getErrorMessage(err, t('Failed to rename category')))),
   });
 
   const remove = useMutation({
     mutationFn: (id: string) => categoryApi.remove(id),
     onSuccess: () => {
       refresh();
-      toast.success('Category deleted');
+      toast.success(t('Category deleted'));
     },
     // Backend returns 409 "category has children..." — shown here
     onError: (err) =>
-      toast.error(getErrorMessage(err, 'Failed to delete category')),
+      toast.error(t(getErrorMessage(err, t('Failed to delete category')))),
   });
 
   if (user?.role !== 'admin') return <Navigate to={ROUTES.home} replace />;
-  if (isLoading) return <p className="text-gray-500">Loading categories…</p>;
+  if (isLoading) return <p className="text-gray-500">{t('Loading categories…')}</p>;
 
   function handleAddRoot(e: React.FormEvent) {
     e.preventDefault();
@@ -87,10 +89,10 @@ export default function AdminCategories() {
           to={ROUTES.adminDashboard}
           className="text-teal-600 hover:underline text-sm"
         >
-          ← Dashboard
+          ← {t('Dashboard')}
         </Link>
         <h1 className="text-xl font-bold text-gray-900 sm:text-2xl">
-          Categories 🏷️
+          {t('Categories 🏷️')}
         </h1>
       </div>
 
@@ -102,18 +104,18 @@ export default function AdminCategories() {
         <input
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
-          placeholder="New top-level category (e.g. Shoes)"
+          placeholder={t('New top-level category (e.g. Shoes)')}
           className="min-w-0 flex-1 px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-teal-500"
         />
         <button className="whitespace-nowrap bg-teal-600 text-white px-4 py-2 rounded font-medium hover:bg-teal-700">
-          + Add
+          + {t('Add')}
         </button>
       </form>
 
       {/* Tree */}
       <div className="bg-white rounded-lg shadow-sm p-4">
         {(!categories || categories.length === 0) && (
-          <p className="text-gray-500 text-sm">No categories yet.</p>
+          <p className="text-gray-500 text-sm">{t('No categories yet.')}</p>
         )}
         {categories?.map((cat) => (
           <AdminCategoryNode
@@ -125,7 +127,7 @@ export default function AdminCategories() {
               update.mutate({ id: c.id, name, parentId: c.parent_id })
             }
             onDelete={(c) => {
-              if (window.confirm(`Delete "${c.name}"?`)) remove.mutate(c.id);
+              if (window.confirm(t('Delete "{name}"?', { name: c.name }))) remove.mutate(c.id);
             }}
           />
         ))}

@@ -48,7 +48,7 @@ export const classify: AgentNode = async (state, deps, ctx) => {
   };
   const flags = data.promptInjection && !state.flags.includes('prompt_injection') ? [...state.flags, 'prompt_injection'] : state.flags;
   if (data.promptInjection && !state.flags.includes('prompt_injection')) ctx.log.warn({ source: 'classifier' }, 'prompt injection detected');
-  ctx.log.debug({ classification }, 'classified');
+  ctx.log.debug({ intent: classification.intent, confidence: classification.confidence, language: classification.language }, 'classified');
   return route({ ...state, classification, flags }, deps, { classification, flags });
 };
 
@@ -60,12 +60,24 @@ export function route(state: AgentState, deps: AgentDeps, patch: Partial<AgentSt
 function routeIntent(state: AgentState, deps: AgentDeps, patch: Partial<AgentState>): Transition {
   const c = state.classification!;
   const policy = INTENT_POLICY[c.intent];
+  const previousAssistantTurn = [...state.input.history]
+    .reverse()
+    .find((turn) => turn.role === 'assistant');
+  const alreadyClarified = previousAssistantTurn?.finishReason === 'clarify';
   if (state.flags.includes('prompt_injection')) return { next: 'refuse', patch: { ...patch, refusal: 'injection' } };
   if (c.wantsHuman) return { next: 'handoff', patch: { ...patch, handoffReason: 'user_requested' } };
   if (policy.handoff) return { next: 'handoff', patch: { ...patch, handoffReason: c.intent } };
-  if (c.intent !== 'chitchat' && c.confidence < deps.settings.minIntentConfidence) return { next: 'clarify', patch };
+  if (c.intent !== 'chitchat' && c.confidence < deps.settings.minIntentConfidence) {
+    return alreadyClarified
+      ? { next: 'handoff', patch: { ...patch, handoffReason: 'clarification_unresolved' } }
+      : { next: 'clarify', patch };
+  }
   if (policy.refuse) return { next: 'refuse', patch: { ...patch, refusal: 'out_of_scope' } };
-  if (policy.requiredSlots.some((slot) => c.slots[slot] === null)) return { next: 'clarify', patch };
+  if (policy.requiredSlots.some((slot) => c.slots[slot] === null)) {
+    return alreadyClarified
+      ? { next: 'handoff', patch: { ...patch, handoffReason: 'clarification_unresolved' } }
+      : { next: 'clarify', patch };
+  }
 
   const hasTools = deps.tools.definitions(policy.tools).length > 0;
   // No data source can ground the answer: hand off instead of letting the model guess.

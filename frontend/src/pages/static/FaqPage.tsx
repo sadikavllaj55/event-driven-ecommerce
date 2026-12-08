@@ -1,4 +1,5 @@
 import StaticPage from './StaticPage';
+import { useLocale } from '../../localization/LocaleContext';
 
 const faqs = [
   {
@@ -24,12 +25,13 @@ const faqs = [
 ];
 
 export default function FaqPage() {
+  const { t } = useLocale();
   return (
     <StaticPage title="Frequently Asked Questions">
       {faqs.map((f) => (
         <div key={f.q}>
-          <p className="font-semibold text-gray-900">{f.q}</p>
-          <p>{f.a}</p>
+          <p className="font-semibold text-gray-900">{t(f.q)}</p>
+          <p>{t(f.a)}</p>
         </div>
       ))}
     </StaticPage>

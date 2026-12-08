@@ -8,6 +8,7 @@ import { getErrorMessage } from '../utils/errors';
 import { loginResponseSchema } from '../api/schemas';
 import AuthField, { authInputClass } from '../components/AuthField';
 import AuthIntro from '../components/AuthIntro';
+import { useLocale } from '../localization/LocaleContext';
 
 type Mode = 'login' | 'register';
 
@@ -15,6 +16,7 @@ const submitClass = 'min-h-12 w-full rounded-full bg-[var(--market-primary)] px-
 
 export default function LoginPage() {
   const { login } = useAuth();
+  const { t } = useLocale();
   const navigate = useNavigate();
   const location = useLocation();
   const requestedPath: unknown = location.state?.from;
@@ -51,9 +53,7 @@ export default function LoginPage() {
           email, password, name: name.trim(),
           username: username.trim().toLowerCase(), role,
         });
-        setInfo(
-          'Registered! Check the notification-service logs for your verification link, then log in.',
-        );
+        setInfo(t('Registered! Check the notification-service logs for your verification link, then log in.'));
         setMode('login');
         return;
       }
@@ -66,10 +66,10 @@ export default function LoginPage() {
       // 428 = 2FA required
       if (err instanceof AxiosError && err.response?.status === 428) {
         setNeeds2FA(true);
-        setInfo('Enter your 2FA code from your authenticator app.');
+        setInfo(t('Enter your 2FA code from your authenticator app.'));
         return;
       }
-      setError(getErrorMessage(err));
+      setError(t(getErrorMessage(err)));
     } finally {
       setSubmitting(false);
     }
@@ -84,7 +84,7 @@ export default function LoginPage() {
       login(loginResponseSchema.parse(res.data).token);
       navigate(destination, { replace: true });
     } catch (err) {
-      setError(getErrorMessage(err, 'Invalid code'));
+      setError(t(getErrorMessage(err, t('Invalid code'))));
     } finally {
       setSubmitting(false);
     }
@@ -95,17 +95,17 @@ export default function LoginPage() {
       <AuthIntro />
       <section className="min-w-0 p-6 sm:p-10 lg:p-12">
       <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--market-primary)]">
-        {needs2FA ? 'One more step' : mode === 'login' ? 'Welcome back' : 'Join the marketplace'}
+        {t(needs2FA ? 'One more step' : mode === 'login' ? 'Welcome back' : 'Join the marketplace')}
       </p>
       <h1 className="text-3xl font-semibold tracking-tight text-[var(--market-ink)]">
         {needs2FA
-          ? 'Two-factor authentication'
+          ? t('Two-factor authentication')
           : mode === 'login'
-            ? 'Log in'
-            : 'Sign up'}
+            ? t('Log in')
+            : t('Sign up')}
       </h1>
       <p className="mb-7 mt-3 text-sm leading-6 text-gray-500">
-        {needs2FA ? 'Keep your account secure with your authenticator code.' : mode === 'login' ? 'Log in to pick up where you left off.' : 'Create an account and make your next great find.'}
+        {t(needs2FA ? 'Keep your account secure with your authenticator code.' : mode === 'login' ? 'Log in to pick up where you left off.' : 'Create an account and make your next great find.')}
       </p>
 
       {error && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
@@ -120,7 +120,7 @@ export default function LoginPage() {
             className="text-center tracking-[0.3em]"
           />
           <button disabled={submitting} className={submitClass}>
-            {submitting ? 'Verifying...' : 'Verify'}
+            {submitting ? t('Verifying...') : t('Verify')}
           </button>
         </form>
       ) : (
@@ -138,16 +138,16 @@ export default function LoginPage() {
                 help="Your public marketplace name. Use 3-30 letters, digits or underscores."
               />
               <label className="block text-sm font-medium text-[var(--market-ink)]">
-                Account type
+                {t('Account type')}
               <select
-                aria-label="Account type"
+                aria-label={t('Account type')}
                 disabled={submitting}
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
                 className={authInputClass}
               >
-                <option value="buyer">Buyer</option>
-                <option value="seller">Seller</option>
+                <option value="buyer">{t('Buyer')}</option>
+                <option value="seller">{t('Seller')}</option>
               </select>
               </label>
             </>
@@ -164,7 +164,7 @@ export default function LoginPage() {
             help={mode === 'register' ? 'Use at least 6 characters.' : undefined}
           />
           <button disabled={submitting} className={submitClass}>
-            {submitting ? 'Please wait...' : mode === 'login' ? 'Log in' : 'Sign up'}
+            {submitting ? t('Please wait...') : mode === 'login' ? t('Log in') : t('Sign up')}
           </button>
         </form>
       )}
@@ -179,7 +179,7 @@ export default function LoginPage() {
           }}
           className="mt-6 min-h-11 w-full border-t border-[var(--market-border)] pt-5 text-center text-sm font-medium text-[var(--market-primary)] hover:underline focus-visible:outline-[var(--market-primary)] disabled:opacity-50"
         >
-          {mode === 'login' ? 'No account? Sign up' : 'Have an account? Log in'}
+          {t(mode === 'login' ? 'No account? Sign up' : 'Have an account? Log in')}
         </button>
       )}
       </section>

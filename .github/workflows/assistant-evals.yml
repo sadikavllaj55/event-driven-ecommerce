@@ -1,0 +1,119 @@
+name: Assistant evaluation gate
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/assistant-evals.yml'
+      - 'services/assistant-service/src/agent/**'
+      - 'services/assistant-service/src/config.ts'
+      - 'services/assistant-service/src/evals/**'
+      - 'services/assistant-service/src/guardrails/**'
+      - 'services/assistant-service/src/llm/**'
+      - 'services/assistant-service/src/rag/**'
+      - 'services/assistant-service/src/support/**'
+      - 'services/assistant-service/src/memory/**'
+      - 'services/assistant-service/knowledge/**'
+      - 'services/assistant-service/ollama/**'
+      - 'services/assistant-service/.env.example'
+      - 'services/assistant-service/evals/**'
+      - 'services/assistant-service/package.json'
+      - 'services/assistant-service/package-lock.json'
+      - 'services/assistant-service/test/onlineEvaluation.test.ts'
+      - 'services/assistant-service/test/promptfooGate.test.ts'
+      - 'services/assistant-service/tsconfig.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assistant-evals-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval:
+    name: Prompt and retrieval thresholds
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ecommerce
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ecommerce"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      ollama:
+        image: ollama/ollama:latest
+        env:
+          OLLAMA_HOST: 0.0.0.0:11434
+          OLLAMA_NUM_PARALLEL: '1'
+          OLLAMA_MAX_LOADED_MODELS: '1'
+        ports:
+          - 11434:11434
+        options: >-
+          --health-cmd "ollama list"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: services/assistant-service
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/ecommerce
+      OLLAMA_URL: http://127.0.0.1:11434
+      OLLAMA_BASE_URL: http://127.0.0.1:11434
+      KB_RERANKER: none
+      PROMPTFOO_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: npm
+          cache-dependency-path: services/assistant-service/package-lock.json
+
+      - name: Install assistant dependencies
+        run: npm ci
+
+      - name: Pull local evaluation models
+        timeout-minutes: 30
+        run: |
+          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 --max-time 1800 \
+            http://127.0.0.1:11434/api/pull \
+            --data '{"name":"qwen3:8b","stream":false}'
+          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 --max-time 1800 \
+            http://127.0.0.1:11434/api/pull \
+            --data '{"name":"bge-m3","stream":false}'
+
+      - name: Typecheck and unit tests
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Ingest knowledge base for retrieval evaluation
+        run: npm run kb:ingest -- --no-context
+
+      - name: "Run retrieval evaluation (minimum case success: 85%)"
+        run: npm run kb:eval
+
+      - name: Run prompt regression cases
+        run: |
+          npm run prompts:eval -- \
+            --max-concurrency 1 \
+            --no-share \
+            --no-cache \
+            --no-write \
+            --no-table \
+            --output "$RUNNER_TEMP/promptfoo-report.json" || test "$?" -eq 100
+          npm run prompts:gate -- \
+            --input "$RUNNER_TEMP/promptfoo-report.json" \
+            --min-pass-rate 0.75 \
+            --min-samples 4

@@ -6,6 +6,8 @@ info:
     API exposed through the authenticated API gateway at `/assistant`.
     All routes require a bearer token. The gateway forwards the verified user
     identity to the assistant service; clients must not send `X-User-ID`.
+    Support ticket administration is exposed at `/admin/support-tickets` and
+    requires the administrator role.
     The gateway applies a limit of 20 requests per minute per user to all routes;
     rate-limited responses include `Retry-After`.
 servers:
@@ -19,6 +21,7 @@ tags:
   - name: Actions
   - name: Memory
   - name: Notifications
+  - name: Admin
 paths:
   /assistant/chat:
     post:
@@ -383,6 +386,457 @@ paths:
         default:
           $ref: '#/components/responses/ServerError'
 
+  /admin/assistant-analytics:
+    get:
+      tags: [Admin]
+      summary: Get assistant analytics for a supported time window
+      operationId: getAssistantAnalytics
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            enum: [7, 30, 90]
+            default: 30
+      responses:
+        '200':
+          description: Assistant outcomes, usage, weekly online-evaluation aggregates, and unanswered questions. Evaluation reports contain metrics only.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantAnalytics'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /admin/assistant-prompts:
+    get:
+      tags: [Admin]
+      summary: List versioned assistant prompt variants and experiment metrics
+      operationId: listAssistantPromptVariants
+      responses:
+        '200':
+          description: Prompt variants with traffic allocation and observed outcomes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [variants]
+                properties:
+                  variants:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AssistantPromptVariant'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        default:
+          $ref: '#/components/responses/ServerError'
+    post:
+      tags: [Admin]
+      summary: Create a new immutable prompt variant version
+      operationId: createAssistantPromptVariant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, instructions]
+              properties:
+                name:
+                  type: string
+                  pattern: '^[a-z0-9][a-z0-9_-]{0,39}$'
+                instructions:
+                  type: string
+                  minLength: 1
+                  maxLength: 6000
+      responses:
+        '201':
+          description: New prompt variant created with zero traffic.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssistantPromptVariant'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /admin/assistant-prompts/traffic:
+    put:
+      tags: [Admin]
+      summary: Set prompt experiment traffic weights
+      operationId: setAssistantPromptTraffic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allocations]
+              properties:
+                allocations:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [id, trafficPercent]
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      trafficPercent:
+                        type: integer
+                        minimum: 0
+                        maximum: 100
+      responses:
+        '204':
+          description: Allocation saved; non-empty traffic weights total 100 percent.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /admin/knowledge-documents:
+    get:
+      tags: [Admin]
+      summary: List knowledge documents and indexing state
+      operationId: listKnowledgeDocuments
+      responses:
+        '200':
+          description: Knowledge documents available for management.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documents]
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/KnowledgeDocument'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /admin/knowledge-documents/{slug}:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          maxLength: 80
+    get:
+      tags: [Admin]
+      summary: Get a knowledge document's Markdown source
+      operationId: getKnowledgeDocument
+      responses:
+        '200':
+          description: Knowledge document with its Markdown source.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/KnowledgeDocument'
+                  - type: object
+                    required: [markdown]
+                    properties:
+                      markdown:
+                        type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/ServerError'
+    put:
+      tags: [Admin]
+      summary: Create or version a knowledge document and re-index it
+      operationId: saveKnowledgeDocument
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markdown]
+              properties:
+                markdown:
+                  type: string
+                  minLength: 1
+                  maxLength: 60000
+      responses:
+        '200':
+          description: Validated and indexed document.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/KnowledgeDocument'
+                  - type: object
+                    required: [markdown]
+                    properties:
+                      markdown:
+                        type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /admin/knowledge-documents/{slug}/status:
+    parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          maxLength: 80
+    patch:
+      tags: [Admin]
+      summary: Enable or disable a knowledge document in retrieval
+      operationId: setKnowledgeDocumentStatus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+      responses:
+        '200':
+          description: Updated document status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeDocument'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /admin/support-tickets:
+    get:
+      tags: [Admin]
+      summary: List support tickets
+      operationId: listSupportTickets
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, claimed, resolved]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        '200':
+          description: Support tickets ordered by open status and latest activity.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tickets]
+                properties:
+                  tickets:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportTicket'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /admin/support-tickets/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Uuid'
+    get:
+      tags: [Admin]
+      summary: Get a ticket and its conversation
+      operationId: getSupportTicket
+      responses:
+        '200':
+          description: Ticket details and the current conversation transcript.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ticket, messages]
+                properties:
+                  ticket:
+                    $ref: '#/components/schemas/SupportTicket'
+                  messages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ChatTurn'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /admin/support-tickets/{id}/claim:
+    parameters:
+      - $ref: '#/components/parameters/Uuid'
+    post:
+      tags: [Admin]
+      summary: Claim an unassigned ticket
+      operationId: claimSupportTicket
+      responses:
+        '200':
+          description: Ticket claimed by the current administrator.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, assignedTo]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    const: claimed
+                  assignedTo:
+                    type: string
+                    format: uuid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /admin/support-tickets/{id}/replies:
+    parameters:
+      - $ref: '#/components/parameters/Uuid'
+    post:
+      tags: [Admin]
+      summary: Reply in the user's assistant conversation
+      operationId: replyToSupportTicket
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 4000
+      responses:
+        '201':
+          description: Reply persisted in the conversation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, content]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  content:
+                    type: string
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/ServerError'
+
+  /admin/support-tickets/{id}/resolve:
+    parameters:
+      - $ref: '#/components/parameters/Uuid'
+    post:
+      tags: [Admin]
+      summary: Resolve a support ticket
+      operationId: resolveSupportTicket
+      responses:
+        '200':
+          description: Ticket resolved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status, resolvedAt]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  status:
+                    const: resolved
+                  resolvedAt:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Administrator role required.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/ServerError'
+
   /assistant/notifications:
     get:
       tags: [Notifications]
@@ -476,6 +930,12 @@ components:
             $ref: '#/components/schemas/ApiError'
     NotFound:
       description: Resource not found for the current user.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Conflict:
+      description: Ticket is already claimed, resolved, or not assigned to the current administrator.
       content:
         application/json:
           schema:
@@ -761,3 +1221,250 @@ components:
           type: string
         suggestedPrompt:
           type: string
+    ChatTurn:
+      type: object
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+    SupportTicket:
+      type: object
+      required:
+        - id
+        - userId
+        - conversationId
+        - reason
+        - intent
+        - language
+        - summary
+        - sentiment
+        - analysisStatus
+        - status
+        - assignedTo
+        - resolvedAt
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        intent:
+          type: [string, 'null']
+        language:
+          type: string
+        summary:
+          type: [string, 'null']
+        sentiment:
+          type: [string, 'null']
+          enum: [positive, neutral, negative, null]
+        analysisStatus:
+          type: string
+          enum: [ready, failed]
+        status:
+          type: string
+          enum: [open, claimed, resolved]
+        assignedTo:
+          type: [string, 'null']
+          format: uuid
+        resolvedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    AssistantPromptVariant:
+      type: object
+      required: [id, name, version, instructions, trafficPercent, messages, answered, handoffs, positiveRatings, negativeRatings]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: integer
+        instructions:
+          type: string
+        trafficPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        messages:
+          type: integer
+        answered:
+          type: integer
+        handoffs:
+          type: integer
+        positiveRatings:
+          type: integer
+        negativeRatings:
+          type: integer
+    KnowledgeDocument:
+      type: object
+      required: [id, slug, title, source, lang, audience, url, version, updated_at, ingested_at, enabled, chunk_count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        source:
+          type: string
+        lang:
+          type: string
+        audience:
+          type: string
+          enum: [all, buyer, seller]
+        url:
+          type: [string, 'null']
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date
+        ingested_at:
+          type: string
+          format: date-time
+        enabled:
+          type: boolean
+        chunk_count:
+          type: integer
+    AssistantAnalytics:
+      type: object
+      required: [days, volumeByDay, outcomes, intents, csat, performance, onlineEvaluation, topUnanswered]
+      properties:
+        days:
+          type: integer
+          enum: [7, 30, 90]
+        volumeByDay:
+          type: array
+          items:
+            type: object
+            required: [date, count]
+            properties:
+              date:
+                type: string
+                format: date
+              count:
+                type: integer
+        outcomes:
+          type: object
+          required: [answered, handoffs, resolutionRate, handoffRate]
+          properties:
+            answered:
+              type: integer
+            handoffs:
+              type: integer
+            resolutionRate:
+              type: [number, 'null']
+              minimum: 0
+              maximum: 1
+            handoffRate:
+              type: [number, 'null']
+              minimum: 0
+              maximum: 1
+        intents:
+          type: array
+          items:
+            type: object
+            required: [intent, count]
+            properties:
+              intent:
+                type: string
+              count:
+                type: integer
+        csat:
+          type: object
+          required: [positive, negative, responses, score]
+          properties:
+            positive:
+              type: integer
+            negative:
+              type: integer
+            responses:
+              type: integer
+            score:
+              type: [number, 'null']
+              minimum: 0
+              maximum: 1
+        performance:
+          type: object
+          required: [p50LatencyMs, p95LatencyMs, inputTokens, outputTokens]
+          properties:
+            p50LatencyMs:
+              type: [number, 'null']
+            p95LatencyMs:
+              type: [number, 'null']
+            inputTokens:
+              type: number
+            outputTokens:
+              type: number
+        onlineEvaluation:
+          type: object
+          required: [sampleCount, answerRelevancy, tone, languageMatchRate, weekly]
+          properties:
+            sampleCount:
+              type: integer
+            answerRelevancy:
+              type: [number, 'null']
+              minimum: 0
+              maximum: 1
+            tone:
+              type: [number, 'null']
+              minimum: 0
+              maximum: 1
+            languageMatchRate:
+              type: [number, 'null']
+              minimum: 0
+              maximum: 1
+            weekly:
+              type: array
+              items:
+                type: object
+                required: [weekStart, sampleCount, answerRelevancy, tone, languageMatchRate]
+                properties:
+                  weekStart:
+                    type: string
+                    format: date
+                  sampleCount:
+                    type: integer
+                  answerRelevancy:
+                    type: [number, 'null']
+                    minimum: 0
+                    maximum: 1
+                  tone:
+                    type: [number, 'null']
+                    minimum: 0
+                    maximum: 1
+                  languageMatchRate:
+                    type: [number, 'null']
+                    minimum: 0
+                    maximum: 1
+        topUnanswered:
+          type: array
+          items:
+            type: object
+            required: [question, intent, count]
+            properties:
+              question:
+                type: string
+              intent:
+                type: string
+              count:
+                type: integer

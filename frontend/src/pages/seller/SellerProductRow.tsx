@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { ROUTES } from '../../constants/routes';
 import type { Product } from '../../types';
 import ProductPrice from '../../components/ProductPrice';
+import { useLocale } from '../../localization/LocaleContext';
 
 const statusStyles: Record<string, string> = {
   active: 'bg-[var(--market-primary-soft)] text-[var(--market-primary)]',
@@ -19,6 +20,7 @@ export default function SellerProductRow({
   onStatusChange,
   onDelete,
 }: Props) {
+  const { t } = useLocale();
   const image = product.images?.[0]?.image_url;
 
   return (
@@ -54,7 +56,7 @@ export default function SellerProductRow({
         <span
           className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${statusStyles[product.status] ?? 'bg-gray-100 text-gray-600'}`}
         >
-          {product.status}
+          {t(product.status)}
         </span>
       </div>
 
@@ -63,28 +65,28 @@ export default function SellerProductRow({
           to={ROUTES.editProduct(product.id)}
           className="rounded-lg px-2.5 py-1.5 text-center text-[var(--market-primary)] transition hover:bg-[var(--market-primary-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--market-primary)]/30"
         >
-          Edit
+          {t('Edit')}
         </Link>
         {product.status === 'active' ? (
           <button
             onClick={() => onStatusChange(product.id, 'inactive')}
             className="rounded-lg px-2.5 py-1.5 text-center text-gray-600 transition hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400/30"
           >
-            Pause
+            {t('Pause')}
           </button>
         ) : (
           <button
             onClick={() => onStatusChange(product.id, 'active')}
             className="rounded-lg px-2.5 py-1.5 text-center text-[var(--market-primary)] transition hover:bg-[var(--market-primary-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--market-primary)]/30"
           >
-            Activate
+            {t('Activate')}
           </button>
         )}
         <button
           onClick={() => onDelete(product.id, product.name)}
           className="rounded-lg px-2.5 py-1.5 text-center text-red-600 transition hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/30"
         >
-          Delete
+          {t('Delete')}
         </button>
       </div>
     </div>

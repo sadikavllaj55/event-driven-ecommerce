@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
+import { PassThrough } from 'node:stream';
 import { createApp } from '../src/api/server.ts';
 import type { Assistant } from '../src/agent/assistant.ts';
 import type { AgentInput } from '../src/agent/types.ts';
@@ -8,9 +9,31 @@ import { logger } from './helpers/fakes.ts';
 import type { ChatMemory } from '../src/api/routes/chat.ts';
 import { ConversationNotFoundError } from '../src/memory/conversationStore.ts';
 import { Semaphore } from '../src/resilience/semaphore.ts';
+import { AssistantMetrics } from '../src/observability/metrics.ts';
+import { createLogger, type Logger } from '../src/observability/logger.ts';
+import type { OnlineEvaluationCandidate, OnlineEvaluationService } from '../src/evals/onlineEvaluation.ts';
 
-async function withServer(assistant: Pick<Assistant, 'run'>, fn: (base: string) => Promise<void>, memory?: ChatMemory, admission?: Semaphore) {
-  const app = createApp({ logger, checks: {}, readyTimeoutMs: 100, isShuttingDown: () => false, assistant, maxMessageChars: 50, memory, admission });
+async function withServer(
+  assistant: Pick<Assistant, 'run'>,
+  fn: (base: string) => Promise<void>,
+  memory?: ChatMemory,
+  admission?: Semaphore,
+  metrics?: AssistantMetrics,
+  requestLogger: Logger = logger,
+  onlineEvaluation?: Pick<OnlineEvaluationService, 'sample'>,
+) {
+  const app = createApp({
+    logger: requestLogger,
+    checks: {},
+    readyTimeoutMs: 100,
+    isShuttingDown: () => false,
+    assistant,
+    maxMessageChars: 50,
+    memory,
+    admission,
+    metrics,
+    onlineEvaluation,
+  });
   const server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   try {
@@ -46,6 +69,76 @@ test('streams agent events as SSE with the gateway-provided user id', async () =
     assert.equal(input!.message, 'hello');
     assert.deepEqual(input!.history, []);
   });
+});
+
+test('records assistant usage, TTFT, tool outcomes, and handoffs for Prometheus', async () => {
+  const metrics = new AssistantMetrics({ toolNames: ['search_products'], ollamaQueueDepth: () => 0, ollamaUp: () => true });
+  const assistant: Pick<Assistant, 'run'> = {
+    run: async (_input, emit) => {
+      emit({ type: 'token', text: 'I can help.' });
+      emit({ type: 'tool_call', id: 'tool-1', name: 'search_products', status: 'failed' });
+      emit({
+        type: 'done',
+        finishReason: 'handoff',
+        intent: 'product_search',
+        models: ['qwen3:8b'],
+        usage: { promptTokens: 12, completionTokens: 4 },
+        steps: [],
+        latencyMs: 250,
+        ttftMs: 125,
+        cached: false,
+      });
+      return {} as never;
+    },
+  };
+  await withServer(
+    assistant,
+    async (base) => {
+      await (await post(base, { message: 'Find me a jacket' })).text();
+      const body = await (await fetch(`${base}/metrics`)).text();
+      assert.match(body, /assistant_ttft_seconds_count 1/);
+      assert.match(body, /assistant_tokens_total\{type="prompt"\} 12/);
+      assert.match(body, /assistant_tokens_total\{type="completion"\} 4/);
+      assert.match(body, /assistant_tool_calls_total\{tool="search_products",status="failed"\} 1/);
+      assert.match(body, /assistant_handoffs_total 1/);
+    },
+    undefined,
+    undefined,
+    metrics,
+  );
+});
+
+test('includes conversation and trace IDs in request logs without logging the user ID', async () => {
+  const stream = new PassThrough();
+  let output = '';
+  stream.on('data', (chunk: Buffer) => {
+    output += chunk.toString();
+  });
+  const requestLogger = createLogger({ LOG_LEVEL: 'info', NODE_ENV: 'production', OTEL_SERVICE_NAME: 'test' }, stream);
+  const assistant: Pick<Assistant, 'run'> = { run: async () => ({} as never) };
+  const conversationId = '00000000-0000-4000-8000-000000000001';
+
+  await withServer(
+    assistant,
+    async (base) => {
+      await (await post(base, { message: 'hello', conversationId })).text();
+      await new Promise<void>((resolve, reject) => requestLogger.flush((err) => (err ? reject(err) : resolve())));
+
+      const requestLog = output
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .find((record) => record.msg === 'request');
+      assert.ok(requestLog);
+      assert.equal(requestLog.conversationId, conversationId);
+      assert.equal(requestLog.traceId, null);
+      assert.equal('userId' in requestLog, false);
+    },
+    undefined,
+    undefined,
+    undefined,
+    requestLogger,
+  );
 });
 
 test('rejects requests without X-User-ID (401) and invalid bodies (400)', async () => {
@@ -168,6 +261,57 @@ test('tokenizes PII before model and post-turn memory calls while preserving a r
       assert.equal(memoryMessage, modelMessage);
     },
     memory,
+  );
+});
+
+test('samples completed answers for online evaluation after persistence', async () => {
+  const sampled: OnlineEvaluationCandidate[] = [];
+  const memory: ChatMemory = {
+    conversations: {
+      async open(_userId, id) {
+        return { conversationId: id ?? 'new-id', isNew: !id, summary: '', turns: [] };
+      },
+      async saveTurn() {
+        return { userMessageId: 'user-message-1' };
+      },
+    },
+    factsFor: async () => ({}),
+    afterTurn: () => {},
+  };
+  const assistant: Pick<Assistant, 'run'> = {
+    run: async (_input, emit) => {
+      emit({ type: 'done', finishReason: 'answered', intent: 'chitchat', models: [], usage: { promptTokens: 0, completionTokens: 0 }, steps: [], latencyMs: 1, ttftMs: 1, cached: false });
+      return {
+        finishReason: 'answered',
+        answer: 'Hello!',
+        tools: [],
+        classification: { intent: 'chitchat', language: 'sq' },
+        promptVersion: 'v3',
+      } as never;
+    },
+  };
+  await withServer(
+    assistant,
+    async (base) => {
+      const response = await post(base, { message: 'Përshëndetje' });
+      assert.equal(response.status, 200);
+      await response.text();
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      assert.equal(sampled.length, 1);
+      assert.equal(sampled[0].intent, 'chitchat');
+      assert.equal(sampled[0].language, 'sq');
+      assert.equal(sampled[0].promptVersion, 'v3');
+    },
+    memory,
+    undefined,
+    undefined,
+    logger,
+    {
+      async sample(candidate) {
+        sampled.push(candidate);
+        return true;
+      },
+    },
   );
 });
 

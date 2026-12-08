@@ -4,9 +4,12 @@ import { adminApi } from '../../api/admin';
 import { queryKeys } from '../../api/queryKeys';
 import { useAuth } from '../../auth/AuthContext';
 import { ROUTES } from '../../constants/routes';
+import { useLocale } from '../../localization/LocaleContext';
+import { formatCurrency } from '../../localization/format';
 
 export default function AdminDashboard() {
   const { user } = useAuth();
+  const { locale, t } = useLocale();
 
   const { data: stats, isLoading } = useQuery({
     queryKey: queryKeys.adminStats(user?.sub),
@@ -22,45 +25,45 @@ export default function AdminDashboard() {
   return (
     <div>
       <h1 className="text-xl font-bold text-gray-900 mb-6 sm:text-2xl">
-        Admin Dashboard 📊
+        {t('Admin Dashboard 📊')}
       </h1>
 
-      {isLoading && <p className="text-gray-500">Loading stats…</p>}
+      {isLoading && <p className="text-gray-500">{t('Loading stats…')}</p>}
 
       {stats && (
         <>
           {/* Users */}
-          <Section title="Users 👥">
-            <StatCard label="Total" value={stats.users.total} />
-            <StatCard label="Buyers" value={stats.users.buyers} />
-            <StatCard label="Sellers" value={stats.users.sellers} />
-            <StatCard label="Admins" value={stats.users.admins} />
-            <StatCard label="Banned" value={stats.users.banned} accent="red" />
+          <Section title={t('Users 👥')}>
+            <StatCard label={t('Total')} value={stats.users.total} />
+            <StatCard label={t('Buyers')} value={stats.users.buyers} />
+            <StatCard label={t('Sellers')} value={stats.users.sellers} />
+            <StatCard label={t('Admins')} value={stats.users.admins} />
+            <StatCard label={t('Banned')} value={stats.users.banned} accent="red" />
           </Section>
 
           {/* Products */}
-          <Section title="Products 🛍️">
-            <StatCard label="Total" value={stats.products.total} />
+          <Section title={t('Products 🛍️')}>
+            <StatCard label={t('Total')} value={stats.products.total} />
             <StatCard
-              label="Active"
+              label={t('Active')}
               value={stats.products.active}
               accent="green"
             />
-            <StatCard label="Inactive" value={stats.products.inactive} />
+            <StatCard label={t('Inactive')} value={stats.products.inactive} />
             <StatCard
-              label="Deleted"
+              label={t('Deleted')}
               value={stats.products.deleted}
               accent="red"
             />
           </Section>
 
           {/* Orders */}
-          <Section title="Orders 📦">
-            <StatCard label="Total" value={stats.orders.total} />
-            <StatCard label="Paid" value={stats.orders.paid} accent="green" />
+          <Section title={t('Orders 📦')}>
+            <StatCard label={t('Total')} value={stats.orders.total} />
+            <StatCard label={t('Paid')} value={stats.orders.paid} accent="green" />
             <StatCard
-              label="Revenue"
-              value={`€${stats.orders.revenue}`}
+              label={t('Revenue')}
+              value={formatCurrency(Number(stats.orders.revenue), locale)}
               accent="teal"
             />
           </Section>
@@ -73,19 +76,37 @@ export default function AdminDashboard() {
           to={ROUTES.adminUsers}
           className="inline-flex max-w-full flex-1 basis-full justify-center bg-teal-600 text-white px-5 py-3 rounded-lg font-medium hover:bg-teal-700 sm:basis-auto"
         >
-          Manage Users →
+          {t('Manage Users')} →
         </Link>
         <Link
           to={ROUTES.adminCategories}
           className="inline-flex max-w-full flex-1 basis-full justify-center bg-white text-teal-700 border border-teal-600 px-5 py-3 rounded-lg font-medium hover:bg-teal-50 sm:basis-auto"
         >
-          Manage Categories →
+          {t('Manage Categories')} →
         </Link>
         <Link
           to={ROUTES.adminSettings}
           className="inline-flex max-w-full flex-1 basis-full justify-center bg-white text-teal-700 border border-teal-600 px-5 py-3 rounded-lg font-medium hover:bg-teal-50 sm:basis-auto"
         >
-          Settings →
+          {t('Settings')} →
+        </Link>
+        <Link
+          to={ROUTES.adminSupportInbox}
+          className="inline-flex max-w-full flex-1 basis-full justify-center bg-white text-teal-700 border border-teal-600 px-5 py-3 rounded-lg font-medium hover:bg-teal-50 sm:basis-auto"
+        >
+          {t('Support Inbox')} →
+        </Link>
+        <Link
+          to={ROUTES.adminAnalytics}
+          className="inline-flex max-w-full flex-1 basis-full justify-center bg-white text-teal-700 border border-teal-600 px-5 py-3 rounded-lg font-medium hover:bg-teal-50 sm:basis-auto"
+        >
+          {t('Assistant Analytics')} →
+        </Link>
+        <Link
+          to={ROUTES.adminAssistantManagement}
+          className="inline-flex max-w-full flex-1 basis-full justify-center bg-white text-teal-700 border border-teal-600 px-5 py-3 rounded-lg font-medium hover:bg-teal-50 sm:basis-auto"
+        >
+          {t('Prompt & KB management')} →
         </Link>
       </div>
     </div>

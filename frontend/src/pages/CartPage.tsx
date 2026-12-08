@@ -7,8 +7,11 @@ import { ROUTES } from '../constants/routes';
 import { getErrorMessage } from '../utils/errors';
 import type { Order } from '../types';
 import ProductPrice from '../components/ProductPrice';
+import { useLocale } from '../localization/LocaleContext';
+import { formatCurrency } from '../localization/format';
 
 export default function CartPage() {
+  const { locale, t } = useLocale();
   const { cartQuery, removeItem, checkout } = useCart();
   const [orderResult, setOrderResult] = useState<Order | null>(null);
 
@@ -20,12 +23,12 @@ export default function CartPage() {
   );
 
   if (cartQuery.isLoading)
-    return <p className="text-gray-500">Loading cart…</p>;
+    return <p className="text-gray-500">{t('Loading cart…')}</p>;
   if (cartQuery.isError)
     return (
       <div role="alert">
-        Failed to load cart.{' '}
-        <button onClick={() => void cartQuery.refetch()}>Retry</button>
+        {t('Failed to load cart.')} {' '}
+        <button onClick={() => void cartQuery.refetch()}>{t('Retry')}</button>
       </div>
     );
 
@@ -33,30 +36,32 @@ export default function CartPage() {
     checkout.mutate(undefined, {
       onSuccess: (order) => {
         setOrderResult(order);
-        toast.success('Order placed! 🎉');
+        toast.success(t('Order placed! 🎉'));
       },
-      onError: (err) => toast.error(getErrorMessage(err, 'Checkout failed')),
+      onError: (err) => toast.error(t(getErrorMessage(err, t('Checkout failed')))),
     });
   }
 
   return (
     <div className="max-w-2xl mx-auto">
-      <h1 className="text-xl font-semibold text-gray-900 mb-4">Your cart 🛒</h1>
+      <h1 className="text-xl font-semibold text-gray-900 mb-4">{t('Your cart 🛒')}</h1>
 
       {/* Order success */}
       {orderResult && (
         <div className="bg-green-50 border border-green-200 rounded-lg p-6 mb-6">
-          <h2 className="font-bold text-green-800">Order placed! 🎉</h2>
+          <h2 className="font-bold text-green-800">{t('Order placed! 🎉')}</h2>
           <p className="text-sm text-green-700 mt-1">
-            Order #{orderResult.id.slice(0, 8)} · total €
-            {(orderResult.total_cents / 100).toFixed(2)}
+            {t('Order #{id} · total {total}', {
+              id: orderResult.id.slice(0, 8),
+              total: formatCurrency(orderResult.total_cents / 100, locale),
+            })}
           </p>
           <div className="flex gap-4 mt-3 text-sm">
             <Link to={ROUTES.orders} className="text-teal-600 hover:underline">
-              View orders →
+              {t('View orders')} →
             </Link>
             <Link to={ROUTES.home} className="text-teal-600 hover:underline">
-              Continue shopping →
+              {t('Continue shopping')} →
             </Link>
           </div>
         </div>
@@ -65,12 +70,12 @@ export default function CartPage() {
       {/* Empty cart */}
       {items.length === 0 && !orderResult && (
         <div className="bg-white rounded-lg shadow-sm p-8 text-center">
-          <p className="text-gray-500">Your cart is empty.</p>
+          <p className="text-gray-500">{t('Your cart is empty.')}</p>
           <Link
             to={ROUTES.home}
             className="inline-block mt-4 text-teal-600 hover:underline"
           >
-            Browse items →
+            {t('Browse items')} →
           </Link>
         </div>
       )}
@@ -127,7 +132,7 @@ export default function CartPage() {
                     {[product?.brand, product?.size]
                       .filter(Boolean)
                       .join(' · ')}
-                    {product?.brand || product?.size ? ' · ' : ''}Qty{' '}
+                    {product?.brand || product?.size ? ' · ' : ''}{t('Qty')}{' '}
                     {it.quantity}
                   </p>
                 </div>
@@ -143,7 +148,7 @@ export default function CartPage() {
                     onClick={() => removeItem.mutate(it.product_id)}
                     className="text-red-500 text-xs hover:underline mt-1"
                   >
-                    Remove
+                    {t('Remove')}
                   </button>
                 </div>
               </div>
@@ -153,9 +158,9 @@ export default function CartPage() {
           {/* Total + checkout */}
           <div className="p-4">
             <div className="flex justify-between items-center mb-4">
-              <span className="text-gray-600">Total</span>
+              <span className="text-gray-600">{t('Total')}</span>
               <span className="text-xl font-bold">
-                €{(totalCents / 100).toFixed(2)}
+                {formatCurrency(totalCents / 100, locale)}
               </span>
             </div>
             <button
@@ -163,7 +168,7 @@ export default function CartPage() {
               disabled={checkout.isPending}
               className="w-full bg-teal-600 text-white py-3 rounded-full font-medium hover:bg-teal-700 disabled:opacity-50"
             >
-              {checkout.isPending ? 'Placing order…' : 'Checkout 🎯'}
+              {checkout.isPending ? t('Placing order…') : t('Checkout 🎯')}
             </button>
           </div>
         </div>

@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { useOrders } from '../hooks/useOrders';
 import type { OrderStatus } from '../types';
+import { useLocale } from '../localization/LocaleContext';
+import { formatCurrency } from '../localization/format';
 
 const statusStyles: Record<OrderStatus, string> = {
   paid: 'bg-green-100 text-green-700',
@@ -11,31 +13,32 @@ const statusStyles: Record<OrderStatus, string> = {
 };
 
 export default function OrdersPage() {
+  const { locale, t } = useLocale();
   const { data: orders, isLoading, isError, refetch } = useOrders();
 
-  if (isLoading) return <p className="text-gray-500">Loading orders…</p>;
+  if (isLoading) return <p className="text-gray-500">{t('Loading orders…')}</p>;
   if (isError)
     return (
       <div role="alert">
-        Failed to load orders.{' '}
-        <button onClick={() => void refetch()}>Retry</button>
+        {t('Failed to load orders.')} {' '}
+        <button onClick={() => void refetch()}>{t('Retry')}</button>
       </div>
     );
 
   return (
     <div className="max-w-2xl mx-auto">
       <h1 className="text-xl font-semibold text-gray-900 mb-4">
-        Your orders 📦
+        {t('Your orders 📦')}
       </h1>
 
       {(!orders || orders.length === 0) && (
         <div className="bg-white rounded-lg shadow-sm p-8 text-center">
-          <p className="text-gray-500">No orders yet.</p>
+          <p className="text-gray-500">{t('No orders yet.')}</p>
           <Link
             to="/"
             className="inline-block mt-4 text-teal-600 hover:underline"
           >
-            Browse items →
+            {t('Browse items')} →
           </Link>
         </div>
       )}
@@ -49,7 +52,7 @@ export default function OrdersPage() {
                   #{order.id.slice(0, 8)}
                 </p>
                 <p className="text-xs text-gray-500">
-                  {new Date(order.created_at).toLocaleString()}
+                  {new Date(order.created_at).toLocaleString(locale)}
                 </p>
               </div>
               <span
@@ -57,16 +60,19 @@ export default function OrdersPage() {
                   statusStyles[order.status] ?? 'bg-gray-100 text-gray-700'
                 }`}
               >
-                {order.status}
+                {t(order.status)}
               </span>
             </div>
 
             <div className="mt-3 text-sm text-gray-600">
-              {order.items.length} item{order.items.length !== 1 ? 's' : ''}
+              {t(
+                order.items.length === 1 ? '{count} item' : '{count} items',
+                { count: order.items.length },
+              )}
             </div>
 
             <div className="mt-2 text-right font-bold text-gray-900">
-              €{(order.total_cents / 100).toFixed(2)}
+              {formatCurrency(order.total_cents / 100, locale)}
             </div>
           </div>
         ))}

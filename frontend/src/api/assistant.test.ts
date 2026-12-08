@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parseAssistantSseStream } from './assistant';
+import { parseAssistantSseStream, type AssistantStreamEvent } from './assistant';
+import { assistantStreamPayloadSchemas } from './schemas';
+import { assistantEventContractExamples } from '../../../services/assistant-service/test/assistantEventContract.ts';
 
 function streamFromChunks(chunks: string[]) {
   const encoder = new TextEncoder();
@@ -46,5 +48,17 @@ describe('parseAssistantSseStream', () => {
 
     await expect(unknown()).rejects.toThrow('Unknown assistant stream event');
     await expect(invalid()).rejects.toThrow('Invalid assistant token event');
+  });
+
+  it('accepts every backend event contract through the frontend SSE parser', async () => {
+    const backendEventTypes = Object.keys(assistantEventContractExamples).sort();
+    expect(backendEventTypes).toEqual(Object.keys(assistantStreamPayloadSchemas).sort());
+
+    for (const { type, ...data } of Object.values(assistantEventContractExamples)) {
+      const events: AssistantStreamEvent[] = [];
+      const frame = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+      for await (const event of parseAssistantSseStream(streamFromChunks([frame]))) events.push(event);
+      expect(events).toEqual([{ type, data }]);
+    }
   });
 });

@@ -3,12 +3,14 @@ import { Router, type Response } from 'express';
 import { z } from 'zod';
 import type { Assistant } from '../../agent/assistant.ts';
 import type { AgentEvent } from '../../agent/types.ts';
-import { PROMPT_VERSION } from '../../agent/prompts.ts';
 import { ConversationNotFoundError, type ConversationContext, type ConversationStore } from '../../memory/conversationStore.ts';
 import type { Logger } from '../../observability/logger.ts';
 import { HttpError } from '../middleware/errors.ts';
 import type { Semaphore } from '../../resilience/semaphore.ts';
 import { tokenizePII } from '../../guardrails/pii.ts';
+import { trace } from '@opentelemetry/api';
+import type { AssistantMetrics } from '../../observability/metrics.ts';
+import type { OnlineEvaluationService } from '../../evals/onlineEvaluation.ts';
 
 export function chatBodySchema(maxMessageChars: number) {
   // No client-supplied history: the server owns conversation memory (Phase 7).
@@ -30,7 +32,14 @@ export interface ChatMemory {
   afterTurn: (turn: { userId: string; conversationId: string; userMessageId: string; message: string; log: Logger }) => void;
 }
 
-export function chatRouter(assistant: Pick<Assistant, 'run'>, maxMessageChars: number, memory?: ChatMemory, admission?: Semaphore): Router {
+export function chatRouter(
+  assistant: Pick<Assistant, 'run'>,
+  maxMessageChars: number,
+  memory?: ChatMemory,
+  admission?: Semaphore,
+  metrics?: AssistantMetrics,
+  onlineEvaluation?: Pick<OnlineEvaluationService, 'sample'>,
+): Router {
   const router = Router();
   const bodySchema = chatBodySchema(maxMessageChars);
 
@@ -51,6 +60,7 @@ export function chatRouter(assistant: Pick<Assistant, 'run'>, maxMessageChars: n
         throw err;
       }
     }
+    req.ctx.log = req.ctx.log.child({ conversationId: conversation.conversationId });
 
     // Backpressure: when the waiting line is full, reject before opening the stream.
     if (admission && admission.active >= admission.o.limit && admission.waiting >= admission.o.maxQueue) {
@@ -76,6 +86,7 @@ export function chatRouter(assistant: Pick<Assistant, 'run'>, maxMessageChars: n
     const heartbeat = setInterval(() => res.write(': ping\n\n'), HEARTBEAT_MS);
 
     const messageId = randomUUID();
+    const traceId = trace.getActiveSpan()?.spanContext().traceId ?? null;
     const citations: unknown[] = [];
     let cards: unknown[] = [];
     let done: Extract<AgentEvent, { type: 'done' }> | undefined;
@@ -92,6 +103,7 @@ export function chatRouter(assistant: Pick<Assistant, 'run'>, maxMessageChars: n
           memory: facts,
         },
         (event) => {
+          metrics?.record(event);
           if (event.type === 'citation') citations.push({ index: event.index, title: event.title, url: event.url });
           if (event.type === 'card') cards.push(event.card);
           if (event.type === 'revise') cards = [];
@@ -113,12 +125,25 @@ export function chatRouter(assistant: Pick<Assistant, 'run'>, maxMessageChars: n
             citations,
             cards,
             models: done.models,
-            promptVersion: PROMPT_VERSION,
+            promptVersion: state.promptVersion,
             latencyMs: done.latencyMs,
             tokensIn: done.usage.promptTokens,
             tokensOut: done.usage.completionTokens,
+            traceId,
           });
           memory.afterTurn({ userId, conversationId: conversation.conversationId, userMessageId, message: tokenized.text, log: req.ctx.log });
+          if (state.finishReason === 'answered' && onlineEvaluation) {
+            setImmediate(() => {
+              void onlineEvaluation
+                .sample({
+                  messageId,
+                  intent: state.classification?.intent ?? null,
+                  language: state.classification?.language ?? 'en',
+                  promptVersion: state.promptVersion,
+                })
+                .catch((err: Error) => req.ctx.log.warn({ errType: err.name }, 'failed to sample online evaluation'));
+            });
+          }
         } catch (err) {
           // The user already has the answer; a persistence failure must not turn it into an error.
           req.ctx.log.error({ err }, 'failed to persist conversation turn');

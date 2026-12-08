@@ -1,3 +1,5 @@
+import { useLocale } from '../localization/LocaleContext';
+
 interface Props {
   selected: string | null;
   onSelect: (gender: string | null) => void;
@@ -12,6 +14,8 @@ const DEPARTMENTS = [
 ];
 
 export default function DepartmentTabs({ selected, onSelect }: Props) {
+  const { t } = useLocale();
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       {DEPARTMENTS.map((dept) => {
@@ -28,7 +32,7 @@ export default function DepartmentTabs({ selected, onSelect }: Props) {
             }`}
           >
             <span aria-hidden="true">{dept.emoji}</span>
-            {dept.label}
+            {t(dept.label)}
           </button>
         );
       })}

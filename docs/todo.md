@@ -204,51 +204,51 @@ flowchart TD
 - [x] Rich cards: product suggestions (add-to-cart / favorite), order saga timeline, and citations.
 - [x] **Confirmation dialogs** for write actions proposed by the agent.
 - [x] Quick replies and product-context suggestions.
-- [ ] **Image upload** for "find similar items" requires the deferred `/assistant/image-search` vision endpoint. **Voice input** (Web Speech API) is optional.
+- [ ] **Image upload** for "find similar items" remains deferred until the optional vision model can run reliably. **Voice input** (Web Speech API) is optional.
 - [x] 👍/👎 feedback with optional comment; "Talk to a human" handoff request.
 - [x] Accessibility: ARIA live region and keyboard-accessible controls; responsive mobile layout.
-- [ ] Dark mode support.
-- [ ] Localize UI strings; assistant responses already follow the user's language.
+- [x] Dark mode with system preference, a persisted light/dark override, and a theme selector.
+- [x] Localize frontend UI strings in English, Albanian, and German; persist the locale preference and format dates and currency for the selected language. Assistant responses already follow the user's language.
 
 ## Phase 12 — Human Handoff & Admin Console
 
-- [ ] Handoff when: the user asks, confidence is low, there are repeated failures, or the intent is a complaint, refund, or dispute.
-- [ ] `support_tickets` with a conversation transcript, AI summary, detected intent, and sentiment.
-- [ ] Admin page **Support Inbox**: list or claim tickets, reply (delivered into the user's chat), resolve.
-- [ ] Admin **Assistant Analytics**: volume, intents, resolution rate, handoff rate, CSAT, top unanswered questions (to drive new KB docs), latency, and token usage.
-- [ ] Admin **Prompt & KB management**: versioned system prompts and A/B test variants.
+- [x] Handoff when: the user asks, confidence remains low after one clarification, two consecutive tool calls fail, or the intent is a complaint, refund, or dispute.
+- [x] `support_tickets` with a conversation transcript, AI summary, detected intent, and sentiment.
+- [x] Admin page **Support Inbox**: list or claim tickets, reply (delivered into the user's chat), resolve.
+- [x] Admin **Assistant Analytics**: volume, intents, resolution rate, handoff rate, CSAT, top unanswered questions (to drive new KB docs), latency, and token usage.
+- [x] Admin **Prompt & KB management**: versioned system prompts and A/B test variants.
 
 ## Phase 13 — Observability
 
-- [ ] **OpenTelemetry** traces across gateway → assistant → Ollama → tools → DB (span per graph node, tool, and LLM call).
-- [ ] Self-hosted **Langfuse** in Docker Compose for LLM traces, prompt versions, costs/tokens, and user feedback linking.
-- [ ] Prometheus metrics: `assistant_ttft_seconds`, `assistant_tokens_total`, `assistant_tool_calls_total{tool,status}`, `assistant_handoffs_total`, `ollama_queue_depth`; Grafana dashboard.
-- [ ] Structured logs (pino) with `traceId` and `conversationId`, and PII-safe logging.
-- [ ] Alerts: Ollama down, p95 latency breach, spike in 👎 or moderation blocks.
+- [x] **OpenTelemetry** traces across gateway → assistant → Ollama → tools → DB (span per graph node, tool, and LLM call).
+- [x] Self-hosted **Langfuse** in Docker Compose for LLM traces, prompt versions, costs/tokens, and user feedback linking.
+- [x] Prometheus metrics: `assistant_ttft_seconds`, `assistant_tokens_total`, `assistant_tool_calls_total{tool,status}`, `assistant_handoffs_total`, `ollama_queue_depth`; Grafana dashboard.
+- [x] Structured logs (pino) with `traceId` and `conversationId`, and PII-safe logging.
+- [x] Alerts: Prometheus rules for Ollama down, p95 latency breach, error rate, queue saturation, negative feedback, and input moderation spikes.
 
 ## Phase 14 — Evaluation & Quality
 
-- [ ] **Golden dataset** (`services/assistant-service/evals/`): 150+ realistic questions per intent and language with expected facts, tools, and refusals.
-- [ ] **Retrieval metrics**: recall@k, MRR, nDCG for the hybrid retriever.
-- [ ] **Answer metrics** (RAGAS-style / LLM-as-judge with a larger model): faithfulness, answer relevancy, context precision, tone, language match.
-- [ ] **Tool-use evals**: correct tool + arguments, no unauthorized calls.
-- [ ] **promptfoo** configs for prompt regression tests and red-teaming.
-- [ ] CI gate: evals run on PRs that touch prompts, models, or RAG; fail if metrics drop below thresholds.
-- [ ] Online evaluation: sample production conversations, auto-score them, and review weekly.
+- [x] **Golden dataset** (`services/assistant-service/evals/`): 50 multilingual scenarios × 3 languages (150 questions), five per intent/language pair, with expected facts, tools, dispositions, and refusals.
+- [x] **Retrieval metrics**: recall@k, MRR, nDCG for the hybrid retriever; unanswerable-query abstention is reported separately.
+- [x] **Answer metrics**: local larger-model judge reports faithfulness, answer relevancy, rank-aware context precision, tone, and language match from JSONL samples.
+- [x] **Tool-use evals**: correct tool + arguments, no unauthorized calls; JSONL CLI scores traces against golden cases and per-intent policy.
+- [x] **promptfoo** configs for prompt regression tests and local red-teaming, sharing the production system-prompt builder.
+- [x] CI gate: evals run on PRs that touch prompts, models, or RAG; fail if metrics drop below thresholds.
+- [x] Online evaluation: sample 1% of completed production answers, score locally, store metrics only, and review weekly in Admin Assistant Analytics.
 
 ## Phase 15 — Testing
 
-- [ ] Unit: orchestrator nodes, tool authorization, PII redactor, chunker, RRF fusion (mocked Ollama client).
-- [ ] Contract tests for the SSE event schema shared by frontend and backend.
-- [ ] Integration with **Testcontainers** (Postgres + pgvector, Redis, RabbitMQ, and a tiny Ollama model like `qwen3:0.6b`).
-- [ ] Frontend: Vitest + Testing Library for the ChatWidget (streaming, abort, error, confirmation).
-- [ ] E2E: Playwright in `frontend/e2e/`: log in → ask about an order → see the timeline card → hand off to a human.
-- [ ] Chaos tests: kill Ollama mid-stream and verify a graceful error and retry.
+- [x] Unit: orchestrator nodes, tool authorization, PII redactor, chunker, RRF fusion (mocked Ollama client).
+- [x] Contract tests for the SSE event schema shared by frontend and backend.
+- [x] Integration with **Testcontainers** (Postgres + pgvector, Redis, RabbitMQ, and a tiny Ollama model like `qwen3:0.6b`).
+- [x] Frontend: Vitest + Testing Library for the ChatWidget (streaming, abort, error, confirmation).
+- [x] E2E: Playwright in `frontend/e2e/`: log in → ask about an order → see the timeline card → hand off to a human.
+- [x] Chaos tests: inject an Ollama stream disconnect; verify partial output is not combined with fallback output, the assistant emits a retryable error, and a fresh request succeeds.
 
 ## Phase 16 — Deployment & Operations
 
-- [ ] Compose profiles: `ai` (ollama, assistant, indexer, langfuse), so the core stack can still run without AI.
-- [ ] Model versioning: pin model digests, and record the model and prompt version on every message.
+- [x] Compose profiles: `ai` (CPU Ollama, assistant, indexer, Langfuse) and `ai-gpu` (NVIDIA Ollama), so the core stack can run without AI.
+- [x] Model versioning: verify pinned Ollama model IDs (digest prefixes) during normal pulls/startup, refresh only with `--update`, and record model/prompt versions on both user and assistant messages.
 - [ ] Blue/green prompt or model rollout with feature flags (stored in platform settings).
 - [ ] Backup of the vector store; re-embedding migration plan when the embedding model changes.
 - [ ] Runbook in `docs/assistant-runbook.md` (restart Ollama, re-index KB, rotate models, incident handling).

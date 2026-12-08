@@ -3,6 +3,7 @@ import type { Profile } from '../types';
 import { ROUTES } from '../constants/routes';
 import Avatar from './Avatar';
 import VerifiedBadge from './VerifiedBadge';
+import { useLocale } from '../localization/LocaleContext';
 
 interface MemberSearchResultsProps {
   search: string;
@@ -19,16 +20,17 @@ export default function MemberSearchResults({
   isError,
   isFetching,
 }: MemberSearchResultsProps) {
+  const { t } = useLocale();
   return (
     <div aria-live="polite">
       {search && isLoading && (
         <p role="status" className="text-gray-500">
-          Loading members...
+          {t('Loading members...')}
         </p>
       )}
-      {isError && <p className="text-red-500">Failed to load members.</p>}
+      {isError && <p className="text-red-500">{t('Failed to load members.')}</p>}
       {search && members?.length === 0 && (
-        <p className="text-gray-500">No members found.</p>
+        <p className="text-gray-500">{t('No members found.')}</p>
       )}
       <div
         className={`divide-y divide-gray-200 transition-opacity ${isFetching ? 'opacity-50' : 'opacity-100'}`}

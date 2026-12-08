@@ -57,7 +57,9 @@ test('flags prompt injection, strips delimiter spoofing, and blocks unsafe input
 
 test('calls the safety role and fails closed on malformed Llama Guard verdicts', async () => {
   const requests: LlmRequest[] = [];
-  assert.equal(await new LlamaGuardModerator(fakeLlm('unsafe S1', requests)).isSafe('dangerous request', 'input'), false);
+  const blocked: string[] = [];
+  assert.equal(await new LlamaGuardModerator(fakeLlm('unsafe S1', requests), (direction) => blocked.push(direction)).isSafe('dangerous request', 'input'), false);
+  assert.deepEqual(blocked, ['input']);
   assert.equal(requests[0].role, 'safety');
   assert.equal(await new LlamaGuardModerator(fakeLlm('safe')).isSafe('hello', 'output'), true);
   await assert.rejects(() => new LlamaGuardModerator(fakeLlm('maybe')).isSafe('hello', 'input'), /invalid verdict/);

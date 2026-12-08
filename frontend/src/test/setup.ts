@@ -20,6 +20,7 @@ vi.stubGlobal(
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 afterEach(() => {
   cleanup();
+  document.documentElement.removeAttribute('data-theme');
   server.resetHandlers();
   localStorage.clear();
 });

@@ -223,7 +223,7 @@ export function createMarketplaceTools({ client, handoff, categories: categories
           ? semantic!
               .search(a.query!, { gender: a.gender, condition: a.condition, brand: a.brand, minPriceCents, maxPriceCents, categoryName: category?.name }, postFilter ? SCAN_LIMIT : limit * 3, ctx.signal)
               .catch((err: Error) => {
-                ctx.log.warn({ err: err.message }, 'semantic product search failed, using keyword results only');
+                ctx.log.warn({ errType: err.name }, 'semantic product search failed, using keyword results only');
                 return [];
               })
           : Promise.resolve([]);

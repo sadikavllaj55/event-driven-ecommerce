@@ -35,7 +35,7 @@ export const clarify: AgentNode = async (state, deps, ctx) => {
     options = data.options.map((o) => o.trim()).filter(Boolean);
   } catch (err) {
     if (err instanceof LlmAbortedError) throw err;
-    ctx.log.warn({ err: (err as Error).message }, 'clarify generation failed, using template');
+    ctx.log.warn({ errType: (err as Error).name }, 'clarify generation failed, using template');
   }
   const safeQuestion = deps.outputFilter.filter(question);
   const safeOptions = options.map((option) => deps.outputFilter.filter(option).text).filter(Boolean);

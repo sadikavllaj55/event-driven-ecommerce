@@ -137,8 +137,22 @@ export class ModelRouter implements LlmGateway {
               req.onToken!(d);
             }
           : undefined;
-        const result = await withSpan(`llm.${req.task}`, { 'llm.model': model, 'llm.role': req.role }, () =>
-          this.#pool.exec((host) => this.#attempt(host, model, { ...req, onToken })),
+        const result = await withSpan(
+          `llm.${req.task}`,
+          { 'llm.model': model, 'llm.role': req.role, 'langfuse.observation.type': 'generation' },
+          async (span) => {
+            const result = await this.#pool.exec((host) => this.#attempt(host, model, { ...req, onToken }));
+            span.setAttributes({
+              'gen_ai.system': 'ollama',
+              'gen_ai.operation.name': 'chat',
+              'gen_ai.request.model': model,
+              'gen_ai.response.model': result.model,
+              'gen_ai.usage.input_tokens': result.usage.promptTokens,
+              'gen_ai.usage.output_tokens': result.usage.completionTokens,
+              'gen_ai.usage.total_tokens': result.usage.promptTokens + result.usage.completionTokens,
+            });
+            return result;
+          },
         );
         return { ...result, fallbackUsed: i > 0 };
       } catch (err) {
@@ -146,7 +160,7 @@ export class ModelRouter implements LlmGateway {
         if (err instanceof LlmAbortedError || req.signal?.aborted) throw new LlmAbortedError('request aborted', { cause: err });
         const retryable = (err instanceof LlmError && err.retryable) || err instanceof CircuitOpenError;
         if (!retryable || delivered || i === chain.length - 1) break;
-        this.#opts.logger.warn({ model, task: req.task, err: (err as Error).message, next: chain[i + 1] }, 'llm fallback');
+        this.#opts.logger.warn({ model, task: req.task, errType: (err as Error).name, next: chain[i + 1] }, 'llm fallback');
       }
     }
     throw lastError;

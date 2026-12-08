@@ -10,10 +10,12 @@ import Avatar from '../components/Avatar';
 import VerifiedBadge from '../components/VerifiedBadge';
 import ProductCard from '../components/ProductCard';
 import ProductCardSkeleton from '../components/ProductCardSkeleton';
+import { useLocale } from '../localization/LocaleContext';
 
 export default function SellerShopPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const { locale, t } = useLocale();
   const [page, setPage] = useState(1);
 
   const profileQuery = useQuery({
@@ -30,17 +32,17 @@ export default function SellerShopPage() {
   });
 
   if (profileQuery.isLoading)
-    return <p className="text-gray-500">Loading shop…</p>;
+    return <p className="text-gray-500">{t('Loading shop…')}</p>;
   // Unknown or banned sellers both return 404
   if (profileQuery.isError || !profileQuery.data) {
     return (
       <div className="bg-white rounded-lg shadow-sm p-8 text-center">
-        <p className="text-gray-500">This shop doesn't exist.</p>
+        <p className="text-gray-500">{t("This shop doesn't exist.")}</p>
         <Link
           to={ROUTES.home}
           className="inline-block mt-4 text-teal-600 hover:underline"
         >
-          Browse items →
+          {t('Browse items')} →
         </Link>
       </div>
     );
@@ -63,9 +65,11 @@ export default function SellerShopPage() {
             <VerifiedBadge verified={profile.profile_verified} />
           </h1>
           <p className="text-sm text-gray-500">
-            Member since {new Date(profile.created_at).toLocaleDateString()} ·{' '}
-            {total} item
-            {total !== 1 ? 's' : ''} for sale
+            {t('Member since {date}', {
+              date: new Date(profile.created_at).toLocaleDateString(locale),
+            })}
+            {' · '}
+            {t(total === 1 ? '{count} item for sale' : '{count} items for sale', { count: total })}
           </p>
           {profile.bio && (
             <p className="mt-3 text-gray-700 whitespace-pre-line">
@@ -78,7 +82,7 @@ export default function SellerShopPage() {
             to={ROUTES.myProfile}
             className="self-start text-sm text-teal-600 border border-teal-600 px-4 py-2 rounded-full hover:bg-teal-50"
           >
-            Edit profile
+            {t('Edit profile')}
           </Link>
         )}
       </div>
@@ -94,7 +98,7 @@ export default function SellerShopPage() {
 
       {!productsQuery.isLoading && total === 0 && (
         <p className="text-gray-500 text-center py-8">
-          No items for sale right now.
+          {t('No items for sale right now.')}
         </p>
       )}
 
@@ -115,17 +119,17 @@ export default function SellerShopPage() {
             disabled={page === 1}
             className="px-4 py-2 rounded bg-white shadow-sm disabled:opacity-40"
           >
-            ← Prev
+            ← {t('Prev')}
           </button>
           <span className="text-sm text-gray-600">
-            Page {page} of {totalPages}
+            {t('Page {page} of {total}', { page, total: totalPages })}
           </span>
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={page >= totalPages}
             className="px-4 py-2 rounded bg-white shadow-sm disabled:opacity-40"
           >
-            Next →
+            {t('Next')} →
           </button>
         </div>
       )}

@@ -5,10 +5,12 @@ import { useAuth } from '../../auth/AuthContext';
 import { queryKeys } from '../../api/queryKeys';
 import { productApi } from '../../api/products';
 import AssistantChatPanel from './AssistantChatPanel';
+import { useLocale } from '../../localization/LocaleContext';
 
 export default function ChatWidget() {
   const { user } = useAuth();
   const { pathname } = useLocation();
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const productId = pathname.match(/^\/products\/([^/]+)$/)?.[1];
   const productQuery = useQuery({
@@ -28,7 +30,7 @@ export default function ChatWidget() {
       >
         <div
           role="dialog"
-          aria-label="Marketplace assistant"
+          aria-label={t('Marketplace assistant')}
           aria-modal="false"
           className="h-full"
         >
@@ -41,7 +43,7 @@ export default function ChatWidget() {
       </div>
       <button
         type="button"
-        aria-label={open ? 'Close assistant chat' : 'Open assistant chat'}
+        aria-label={open ? t('Close assistant chat') : t('Open assistant chat')}
         aria-expanded={open}
         aria-controls="assistant-widget-panel"
         onClick={() => setOpen((value) => !value)}

@@ -33,6 +33,10 @@ const order = {
   created_at: '2026-10-07T12:00:00Z',
 };
 
+function sseEvent(name: string, payload: unknown) {
+  return `event: ${name}\ndata: ${JSON.stringify(payload)}\n\n`;
+}
+
 async function mockApi(page: Page) {
   let placed = false;
   let orderReads = 0;
@@ -77,6 +81,18 @@ async function mockApi(page: Page) {
           },
         ],
       });
+    if (path === '/users/buyer-1/profile')
+      return route.fulfill({
+        json: {
+          id: 'buyer-1',
+          name: 'Buyer',
+          avatar_url: '',
+          bio: '',
+          created_at: '2026-10-07T12:00:00Z',
+        },
+      });
+    if (path === '/assistant/conversations')
+      return route.fulfill({ json: { conversations: [] } });
     if (path === '/categories' || path === '/favorites')
       return route.fulfill({ json: [] });
     if (path === '/cart')
@@ -210,4 +226,124 @@ test('login returns to cart and checkout progresses to paid', async ({
   await page.getByRole('link', { name: /view orders/i }).click();
   await expect(page.getByText('pending', { exact: true })).toBeVisible();
   await expect(page.getByText('paid', { exact: true })).toBeVisible();
+});
+
+test('assistant answers an order question and hands off to support', async ({
+  page,
+}) => {
+  await mockApi(page);
+  const chatMessages: string[] = [];
+  const conversationId = '11111111-1111-4111-8111-111111111111';
+
+  await page.route(
+    'http://127.0.0.1:8080/assistant/chat',
+    async (route) => {
+      const { message } = route.request().postDataJSON() as {
+        message: string;
+      };
+      chatMessages.push(message);
+
+      const meta = {
+        conversationId,
+        messageId:
+          message === 'Where is my order?'
+            ? '22222222-2222-4222-8222-222222222222'
+            : '33333333-3333-4333-8333-333333333333',
+        promptVersion: 'e2e',
+        schemaVersion: 1,
+      };
+      const events =
+        message === 'Where is my order?'
+          ? [
+              sseEvent('meta', meta),
+              sseEvent('token', { text: 'Here is the latest order update.' }),
+              sseEvent('card', {
+                card: {
+                  type: 'order_timeline',
+                  data: {
+                    id: 'order-12345678',
+                    timeline: [
+                      { step: 'placed', label: 'Order placed', state: 'done' },
+                      {
+                        step: 'payment',
+                        label: 'Payment confirmed',
+                        state: 'current',
+                      },
+                    ],
+                  },
+                },
+              }),
+              sseEvent('done', {
+                finishReason: 'answered',
+                intent: 'order_status',
+                models: [],
+                usage: { promptTokens: 0, completionTokens: 6 },
+                steps: [],
+                latencyMs: 1,
+                ttftMs: 1,
+                cached: false,
+              }),
+            ].join('')
+          : message === 'I would like to speak with a human support agent.'
+            ? [
+                sseEvent('meta', meta),
+                sseEvent('token', {
+                  text: 'I am connecting you with our support team.',
+                }),
+                sseEvent('handoff', {
+                  ticketId: 'support-123',
+                  reason: 'user_requested',
+                }),
+                sseEvent('done', {
+                  finishReason: 'handoff',
+                  intent: null,
+                  models: [],
+                  usage: { promptTokens: 0, completionTokens: 8 },
+                  steps: [],
+                  latencyMs: 1,
+                  ttftMs: 1,
+                  cached: false,
+                }),
+              ].join('')
+            : (() => {
+                throw new Error(`Unexpected assistant message: ${message}`);
+              })();
+
+      return route.fulfill({
+        contentType: 'text/event-stream',
+        body: events,
+      });
+    },
+  );
+
+  await page.goto('/assistant');
+  await page
+    .getByPlaceholder('Email', { exact: true })
+    .fill('buyer@example.com');
+  await page
+    .getByPlaceholder('Password', { exact: true })
+    .fill('correct-password');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+
+  await expect(page).toHaveURL('/assistant');
+  await expect(
+    page.getByRole('heading', { name: 'Marketplace assistant' }),
+  ).toBeVisible();
+  await page
+    .getByRole('textbox', { name: 'Message the assistant' })
+    .fill('Where is my order?');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+
+  await expect(
+    page.getByRole('heading', { name: 'Order status · order-12' }),
+  ).toBeVisible();
+  await expect(page.getByText('Payment confirmed', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Talk to a human' }).click();
+  await expect(
+    page.getByText('Support request submitted · Reference support-123'),
+  ).toBeVisible();
+  expect(chatMessages).toEqual([
+    'Where is my order?',
+    'I would like to speak with a human support agent.',
+  ]);
 });

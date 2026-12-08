@@ -2,6 +2,7 @@ import type { AdminUser } from '../../api/admin';
 import { roleSchema } from '../../api/schemas';
 import type { Role } from '../../types';
 import VerifiedBadge from '../../components/VerifiedBadge';
+import { useLocale } from '../../localization/LocaleContext';
 
 const roleStyles: Record<string, string> = {
   admin: 'bg-purple-100 text-purple-700',
@@ -26,6 +27,7 @@ export default function AdminUserList({
   onVerificationChange,
   verificationPending,
 }: Props) {
+  const { t } = useLocale();
   return (
     <>
       <div className="space-y-3 sm:hidden">
@@ -64,10 +66,10 @@ export default function AdminUserList({
         <table className="w-full min-w-[36rem] text-sm">
           <thead className="bg-gray-50 text-left text-gray-600">
             <tr>
-              <th className="px-4 py-3">User</th>
-              <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Actions</th>
+              <th className="px-4 py-3">{t('User')}</th>
+              <th className="px-4 py-3">{t('Role')}</th>
+              <th className="px-4 py-3">{t('Status')}</th>
+              <th className="px-4 py-3">{t('Actions')}</th>
             </tr>
           </thead>
           <tbody className="divide-y">
@@ -125,15 +127,16 @@ function VerificationAction({ account, disabled, onChange }: {
   disabled: boolean;
   onChange: Props['onVerificationChange'];
 }) {
+  const { t } = useLocale();
   return (
     <button
       type="button"
-      aria-label={`${account.profile_verified ? 'Revoke verification for' : 'Verify profile for'} ${account.name}`}
+      aria-label={`${t(account.profile_verified ? 'Revoke verification for' : 'Verify profile for')} ${account.name}`}
       disabled={disabled}
       onClick={() => onChange(account.id, !account.profile_verified)}
       className="rounded-full border border-[var(--market-border)] px-3 py-1.5 text-xs font-medium text-[var(--market-primary)] transition hover:bg-[var(--market-page)] disabled:cursor-not-allowed disabled:opacity-50"
     >
-      {account.profile_verified ? 'Revoke verification' : 'Verify profile'}
+      {t(account.profile_verified ? 'Revoke verification' : 'Verify profile')}
     </button>
   );
 }
@@ -147,9 +150,10 @@ function RoleSelect({
   disabled: boolean;
   onChange: Props['onRoleChange'];
 }) {
+  const { t } = useLocale();
   return (
     <select
-      aria-label={`Role for ${account.name}`}
+      aria-label={`${t('Role for')} ${account.name}`}
       value={account.role}
       onChange={(event) =>
         onChange(account.id, roleSchema.parse(event.target.value))
@@ -157,14 +161,15 @@ function RoleSelect({
       disabled={disabled}
       className={`max-w-full rounded-full px-2 py-1 text-xs ${roleStyles[account.role] ?? ''} disabled:opacity-60`}
     >
-      <option value="buyer">buyer</option>
-      <option value="seller">seller</option>
-      <option value="admin">admin</option>
+      <option value="buyer">{t('buyer')}</option>
+      <option value="seller">{t('seller')}</option>
+      <option value="admin">{t('admin')}</option>
     </select>
   );
 }
 
 function UserStatus({ account }: { account: AdminUser }) {
+  const { t } = useLocale();
   return (
     <span
       className={`shrink-0 rounded-full px-2 py-1 text-xs ${
@@ -173,7 +178,7 @@ function UserStatus({ account }: { account: AdminUser }) {
           : 'bg-green-100 text-green-700'
       }`}
     >
-      {account.status}
+      {t(account.status)}
     </span>
   );
 }
@@ -187,7 +192,8 @@ function StatusAction({
   isSelf: boolean;
   onChange: Props['onStatusChange'];
 }) {
-  if (isSelf) return <span className="text-xs text-gray-400">You</span>;
+  const { t } = useLocale();
+  if (isSelf) return <span className="text-xs text-gray-400">{t('You')}</span>;
 
   const nextStatus = account.status === 'banned' ? 'active' : 'banned';
   return (
@@ -195,7 +201,7 @@ function StatusAction({
       onClick={() => onChange(account.id, nextStatus)}
       className={`whitespace-nowrap hover:underline ${account.status === 'banned' ? 'text-teal-600' : 'text-red-500'}`}
     >
-      {account.status === 'banned' ? 'Reactivate' : 'Ban'}
+      {t(account.status === 'banned' ? 'Reactivate' : 'Ban')}
     </button>
   );
 }

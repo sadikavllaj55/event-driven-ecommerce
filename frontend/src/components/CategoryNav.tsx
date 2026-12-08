@@ -1,6 +1,7 @@
 import { queryKeys } from '../api/queryKeys';
 import { useQuery } from '@tanstack/react-query';
 import { categoryApi } from '../api/categories';
+import { useLocale } from '../localization/LocaleContext';
 
 interface Props {
   selected: string | null;
@@ -8,6 +9,7 @@ interface Props {
 }
 
 export default function CategoryNav({ selected, onSelect }: Props) {
+  const { t } = useLocale();
   const { data: categories } = useQuery({
     queryKey: queryKeys.categories,
     queryFn: categoryApi.list,
@@ -29,7 +31,7 @@ export default function CategoryNav({ selected, onSelect }: Props) {
             : 'border-[var(--market-border)] bg-white text-gray-600 hover:border-[var(--market-primary)]/40 hover:bg-[var(--market-primary-soft)] hover:text-[var(--market-ink)]'
         }`}
       >
-        All
+        {t('All')}
       </button>
       {roots.map((cat) => (
         <button

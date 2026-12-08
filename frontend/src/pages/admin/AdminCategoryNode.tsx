@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Category } from '../../types';
+import { useLocale } from '../../localization/LocaleContext';
 
 interface Props {
   category: Category;
@@ -16,6 +17,7 @@ export default function AdminCategoryNode({
   onRename,
   onDelete,
 }: Props) {
+  const { t } = useLocale();
   const [mode, setMode] = useState<'view' | 'rename' | 'addChild'>('view');
   const [value, setValue] = useState('');
 
@@ -40,13 +42,13 @@ export default function AdminCategoryNode({
               onChange={(event) => setValue(event.target.value)}
               className="flex-1 px-2 py-1 border rounded text-sm"
             />
-            <button className="text-teal-600 text-sm">Save</button>
+            <button className="text-teal-600 text-sm">{t('Save')}</button>
             <button
               type="button"
               onClick={() => setMode('view')}
               className="text-gray-400 text-sm"
             >
-              Cancel
+              {t('Cancel')}
             </button>
           </form>
         ) : (
@@ -63,7 +65,7 @@ export default function AdminCategoryNode({
                 }}
                 className="text-teal-600 hover:underline"
               >
-                + Child
+                + {t('Child')}
               </button>
               <button
                 onClick={() => {
@@ -72,13 +74,13 @@ export default function AdminCategoryNode({
                 }}
                 className="text-gray-600 hover:underline"
               >
-                Rename
+                {t('Rename')}
               </button>
               <button
                 onClick={() => onDelete(category)}
                 className="text-red-500 hover:underline"
               >
-                Delete
+                {t('Delete')}
               </button>
             </div>
           </>
@@ -95,16 +97,16 @@ export default function AdminCategoryNode({
             autoFocus
             value={value}
             onChange={(event) => setValue(event.target.value)}
-            placeholder={`Subcategory of ${category.name}`}
+            placeholder={t('Subcategory of {name}', { name: category.name })}
             className="flex-1 px-2 py-1 border rounded text-sm"
           />
-          <button className="text-teal-600 text-sm">Add</button>
+          <button className="text-teal-600 text-sm">{t('Add')}</button>
           <button
             type="button"
             onClick={() => setMode('view')}
             className="text-gray-400 text-sm"
           >
-            Cancel
+            {t('Cancel')}
           </button>
         </form>
       )}

@@ -26,7 +26,7 @@ export const rewrite: AgentNode = async (state, deps, ctx) => {
   } catch (err) {
     if (err instanceof LlmAbortedError) throw err;
     // Degrade gracefully: the original message still works for retrieval and tools.
-    ctx.log.warn({ err: (err as Error).message }, 'rewrite failed, using original message');
+    ctx.log.warn({ errType: (err as Error).name }, 'rewrite failed, using original message');
     return { next, patch: { standaloneQuery: state.message } };
   }
 };

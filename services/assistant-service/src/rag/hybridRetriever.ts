@@ -35,7 +35,7 @@ interface Row {
 }
 
 const COLUMNS = `c.id, c.heading, c.content, d.title, d.url, d.slug`;
-const FILTERS = `d.lang = ANY($2::text[]) AND d.audience = ANY($3::text[]) AND ($4::int IS NULL OR d.updated_at >= current_date - $4::int)`;
+const FILTERS = `d.enabled = true AND d.lang = ANY($2::text[]) AND d.audience = ANY($3::text[]) AND ($4::int IS NULL OR d.updated_at >= current_date - $4::int)`;
 
 /** Reciprocal Rank Fusion: score = Σ 1 / (k + rank). Robust to the incomparable scales of BM25 and cosine. */
 export function reciprocalRankFusion(lists: string[][], k = 60): Map<string, number> {
@@ -93,7 +93,7 @@ export class HybridRetriever implements Retriever {
       .slice(0, opts.k)
       .map(({ row, score }) => ({ id: row.id, title: `${row.title} › ${row.heading}`, content: row.content, url: row.url ?? undefined, score }));
     this.#o.logger.debug(
-      { query, vectorHits: vec.rowCount, keywordHits: kw.rowCount, kept: result.map((r) => `${r.title} (${r.score.toFixed(2)})`) },
+      { vectorHits: vec.rowCount, keywordHits: kw.rowCount, kept: result.length },
       'kb retrieval',
     );
     return result;
@@ -107,7 +107,7 @@ export class HybridRetriever implements Retriever {
         return rows.map((row) => ({ row, score: scores.get(row.id) ?? 0 }));
       } catch (err) {
         if (signal.aborted) throw err;
-        this.#o.logger.warn({ err: (err as Error).message, reranker: reranker.name }, 'reranker failed, falling back to similarity');
+        this.#o.logger.warn({ errType: (err as Error).name, reranker: reranker.name }, 'reranker failed, falling back to similarity');
       }
     }
     // No reranker (or it failed): keep RRF order, gated by absolute and relative similarity.

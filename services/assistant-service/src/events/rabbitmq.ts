@@ -24,7 +24,7 @@ export class RabbitConnection {
   /** Registers topology/consumer setup that runs after every (re)connect. */
   onConnect(setup: (connection: ChannelModel) => Promise<void>): void {
     this.#onConnect.push(setup);
-    if (this.#connection) void setup(this.#connection).catch((err) => this.logger.error({ err: (err as Error).message }, 'rabbitmq setup failed'));
+    if (this.#connection) void setup(this.#connection).catch((err) => this.logger.error({ errType: (err as Error).name }, 'rabbitmq setup failed'));
   }
 
   get isConnected(): boolean {
@@ -39,7 +39,7 @@ export class RabbitConnection {
     if (this.#closing) return;
     try {
       const connection = await amqp.connect(this.url, { clientProperties: { connection_name: 'assistant-service' } });
-      connection.on('error', (err) => this.logger.warn({ err: err.message }, 'rabbitmq connection error'));
+      connection.on('error', (err) => this.logger.warn({ errType: err.name }, 'rabbitmq connection error'));
       connection.on('close', () => {
         this.#connection = undefined;
         this.#channel = undefined;
@@ -55,10 +55,10 @@ export class RabbitConnection {
       this.#attempt = 0;
       this.logger.info({ exchange: this.exchange }, 'rabbitmq connected');
       for (const setup of this.#onConnect) {
-        await setup(connection).catch((err) => this.logger.error({ err: (err as Error).message }, 'rabbitmq setup failed'));
+        await setup(connection).catch((err) => this.logger.error({ errType: (err as Error).name }, 'rabbitmq setup failed'));
       }
     } catch (err) {
-      this.logger.warn({ err: (err as Error).message }, 'rabbitmq connect failed');
+      this.logger.warn({ errType: (err as Error).name }, 'rabbitmq connect failed');
       this.#scheduleReconnect();
     }
   }

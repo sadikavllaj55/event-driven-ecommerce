@@ -13,17 +13,22 @@ export function buildHostPool(config: Config): OllamaHostPool {
   return new OllamaHostPool(config.OLLAMA_URLS ?? [config.OLLAMA_URL]);
 }
 
-export function buildModelRouter(config: Config, logger: Logger, pool: OllamaHostPool = buildHostPool(config)): ModelRouter {
+export function buildModelRouter(
+  config: Config,
+  logger: Logger,
+  pool: OllamaHostPool = buildHostPool(config),
+  agentModels?: string[],
+): ModelRouter {
   const parallel = config.OLLAMA_PARALLEL_PER_HOST * pool.size;
   return new ModelRouter({
     host: pool,
     logger,
     roles: {
       agent: {
-        models: [config.ASSISTANT_MODEL_CUSTOM, ...(config.ASSISTANT_MODEL_AGENT_FALLBACK ? [config.ASSISTANT_MODEL_AGENT_FALLBACK] : [])],
+        models: agentModels ?? [config.ASSISTANT_MODEL_CUSTOM, ...(config.ASSISTANT_MODEL_AGENT_FALLBACK ? [config.ASSISTANT_MODEL_AGENT_FALLBACK] : [])],
         firstTokenTimeoutMs: config.LLM_AGENT_FIRST_TOKEN_TIMEOUT_MS,
         totalTimeoutMs: config.LLM_AGENT_TIMEOUT_MS,
-        concurrency: parallel,
+        concurrency: agentModels ? 1 : parallel,
       },
       // Router tasks fall back to the agent model if the small model is missing or overloaded.
       router: {
@@ -40,6 +45,11 @@ export function buildModelRouter(config: Config, logger: Logger, pool: OllamaHos
       },
     },
   });
+}
+
+/** Uses the optional larger local model for offline quality judgments without falling back to the serving model. */
+export function buildAnswerEvalRouter(config: Config, logger: Logger, pool: OllamaHostPool = buildHostPool(config)): ModelRouter {
+  return buildModelRouter(config, logger, pool, [config.ASSISTANT_MODEL_AGENT_LARGE]);
 }
 
 export function buildKnowledgeBase(

@@ -85,13 +85,13 @@ export class OutboxRelay {
             `UPDATE assistant_outbox SET attempts = attempts + 1, last_error = $2, next_attempt_at = now() + make_interval(secs => $3) WHERE id = $1`,
             [row.id, (err as Error).message.slice(0, 500), delaySeconds],
           );
-          this.#o.logger.warn({ id: row.id, routingKey: row.routing_key, err: (err as Error).message }, 'outbox publish failed');
+          this.#o.logger.warn({ id: row.id, routingKey: row.routing_key, errType: (err as Error).name }, 'outbox publish failed');
         }
       }
       await client.query('COMMIT');
     } catch (err) {
       await client.query('ROLLBACK').catch(() => {});
-      this.#o.logger.error({ err: (err as Error).message }, 'outbox relay failed');
+      this.#o.logger.error({ errType: (err as Error).name }, 'outbox relay failed');
     } finally {
       client.release();
       this.#running = false;

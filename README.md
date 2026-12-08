@@ -272,7 +272,7 @@ A single topic exchange (`orders`) routes all events. Failed messages route to a
 docker compose up --build
 ```
 
-Starts all backend services + PostgreSQL, RabbitMQ, Redis, Elasticsearch, MinIO, and dev-tool GUIs. Tables auto-create on first run.
+Starts the core backend services + PostgreSQL, RabbitMQ, Redis, Elasticsearch, MinIO, and dev-tool GUIs. Tables auto-create on first run. AI services are optional; see the [Assistant Service setup](./services/assistant-service/README.md#run) for the `ai` and `ai-gpu` Compose profiles.
 
 ### Run the frontend
 

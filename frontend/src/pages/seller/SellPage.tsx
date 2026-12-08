@@ -9,9 +9,11 @@ import { invalidateListingQueries } from '../../api/queryKeys';
 import { ROUTES } from '../../constants/routes';
 import ProductForm from '../../components/ProductForm';
 import type { CreateProductInput } from '../../types';
+import { useLocale } from '../../localization/LocaleContext';
 
 export default function SellPage() {
   const { user } = useAuth();
+  const { t } = useLocale();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { uploadImages } = useImageUpload();
@@ -34,7 +36,7 @@ export default function SellPage() {
     try {
       await uploadImages(`/products/${id}/images`, files);
       setPendingPhotos(null);
-      toast.success('Listing created! 🎉');
+      toast.success(t('Listing created! 🎉'));
       navigate(ROUTES.myProducts);
     } catch (error) {
       if (!(error instanceof ImageUploadError)) throw error;
@@ -47,20 +49,20 @@ export default function SellPage() {
 
   return (
     <div className="mx-auto w-full max-w-xl rounded-lg bg-white p-4 shadow-sm sm:p-6">
-      <h1 className="text-xl font-bold text-gray-900 mb-6">Sell an item 🏷️</h1>
+      <h1 className="text-xl font-bold text-gray-900 mb-6">{t('Sell an item 🏷️')}</h1>
       {pendingPhotos ? (
         <div role="alert">
-          <p>Listing saved, but some photos failed to upload.</p>
+          <p>{t('Listing saved, but some photos failed to upload.')}</p>
           <button
             disabled={retrying}
             onClick={() =>
               void finishPhotos(pendingPhotos.id, pendingPhotos.files)
             }
           >
-            {retrying ? 'Uploading...' : 'Retry photos'}
+            {retrying ? t('Uploading...') : t('Retry photos')}
           </button>
           <button onClick={() => navigate(ROUTES.myProducts)}>
-            Continue to my listings
+            {t('Continue to my listings')}
           </button>
         </div>
       ) : (

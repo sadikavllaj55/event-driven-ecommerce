@@ -21,7 +21,7 @@ npm run test:e2e
 
 `npm run test:watch` runs Vitest interactively. Unit and integration tests use React Testing Library and MSW to exercise guest browsing, account switching, failed queries, resumable photo uploads, API validation, navigation guards, and saga polling.
 
-Playwright starts an isolated Vite server on port 5179 and intercepts API requests. Login and checkout run in desktop and mobile Chromium. Backend containers are not required, but these tests do not verify the real gateway, payment processing, or RabbitMQ saga. Ensure port 5179 is available. Install Chromium once locally and in fresh CI environments.
+Playwright starts an isolated Vite server on port 5179 and intercepts API requests. Login, checkout, and the assistant order-status-to-support-handoff flow run in desktop and mobile Chromium. Backend containers are not required, but these tests do not verify the real gateway, payment processing, or RabbitMQ saga. Ensure port 5179 is available. Install Chromium once locally and in fresh CI environments.
 
 Private query keys include the user ID and are canceled and removed on auth changes. Checkout refreshes both cart and orders. Orders poll every two seconds while any status is `pending` or `stock_reserved`, and stop at terminal states or request failures. API contracts are validated with Zod.
 

@@ -3,11 +3,13 @@ import { useNavigate } from 'react-router-dom';
 import { useFavorites } from '../hooks/useFavorites';
 import { useAuth } from '../auth/AuthContext';
 import { ROUTES } from '../constants/routes';
+import { useLocale } from '../localization/LocaleContext';
 
 export default function FavoriteButton({ productId }: { productId: string }) {
   const { favoritesQuery, addFavorite, removeFavorite } = useFavorites();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { t } = useLocale();
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
 
   // Is this product favorited?
@@ -42,7 +44,7 @@ export default function FavoriteButton({ productId }: { productId: string }) {
     <button
       onClick={toggle}
       className="text-2xl leading-none transition-transform hover:scale-110"
-      aria-label={isFavorited ? 'Remove from favorites' : 'Add to favorites'}
+      aria-label={t(isFavorited ? 'Remove from favorites' : 'Add to favorites')}
     >
       {isFavorited ? '❤️' : '🤍'}
     </button>

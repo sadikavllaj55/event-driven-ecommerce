@@ -9,8 +9,10 @@ import { ROUTES } from '../constants/routes';
 import toast from 'react-hot-toast';
 import ProductGallery from './ProductGallery';
 import ProductPurchasePanel from './ProductPurchasePanel';
+import { useLocale } from '../localization/LocaleContext';
 
 export default function ProductDetailPage() {
+  const { t } = useLocale();
   const { id } = useParams<{ id: string }>();
 
   const {
@@ -31,9 +33,9 @@ export default function ProductDetailPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  if (isLoading) return <p className="text-gray-500">Loading…</p>;
+  if (isLoading) return <p className="text-gray-500">{t('Loading…')}</p>;
   if (isError || !product)
-    return <p className="text-red-500">Product not found.</p>;
+    return <p className="text-red-500">{t('Product not found.')}</p>;
 
   const productId = product.id;
   const images = product.images?.length
@@ -50,25 +52,25 @@ export default function ProductDetailPage() {
     addItem.mutate(
       { productId, quantity: 1 },
       {
-        onSuccess: () => toast.success('Added to cart 🛒'),
-        onError: () => toast.error('Could not add to cart'),
+        onSuccess: () => toast.success(t('Added to cart 🛒')),
+        onError: () => toast.error(t('Could not add to cart')),
       },
     );
   }
 
   return (
     <article className="mx-auto w-full max-w-7xl">
-      <nav aria-label="Breadcrumb" className="mb-5 text-sm">
+      <nav aria-label={t('Breadcrumb')} className="mb-5 text-sm">
         <Link
           to={ROUTES.home}
           className="font-medium text-[var(--market-primary)] transition-colors hover:text-[var(--market-ink)]"
         >
-          Browse
+          {t('Browse')}
         </Link>
         <span aria-hidden="true" className="mx-2 text-gray-400">
           /
         </span>
-        <span className="text-gray-500">Item details</span>
+        <span className="text-gray-500">{t('Item details')}</span>
       </nav>
 
       <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,.9fr)] lg:gap-12">

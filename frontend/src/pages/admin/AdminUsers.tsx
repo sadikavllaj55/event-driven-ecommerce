@@ -8,10 +8,12 @@ import { useAuth } from '../../auth/AuthContext';
 import { ROUTES } from '../../constants/routes';
 import { getErrorMessage } from '../../utils/errors';
 import AdminUserList from './AdminUserList';
+import { useLocale } from '../../localization/LocaleContext';
 
 export default function AdminUsers() {
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { t } = useLocale();
 
   const { data: users, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.adminUsers(user?.sub),
@@ -25,10 +27,10 @@ export default function AdminUsers() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.adminUsers(user?.sub) });
       qc.invalidateQueries({ queryKey: queryKeys.adminStats(user?.sub) });
-      toast.success('Status updated');
+      toast.success(t('Status updated'));
     },
     onError: (err) =>
-      toast.error(getErrorMessage(err, 'Failed to update status')),
+      toast.error(t(getErrorMessage(err, t('Failed to update status')))),
   });
 
   const setRole = useMutation({
@@ -37,17 +39,17 @@ export default function AdminUsers() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.adminUsers(user?.sub) });
       qc.invalidateQueries({ queryKey: queryKeys.adminStats(user?.sub) });
-      toast.success('Role updated');
+      toast.success(t('Role updated'));
     },
     onError: (err) =>
-      toast.error(getErrorMessage(err, 'Failed to update role')),
+      toast.error(t(getErrorMessage(err, t('Failed to update role')))),
   });
 
   const setVerification = useMutation({
     mutationFn: ({ id, verified }: { id: string; verified: boolean }) =>
       adminApi.setProfileVerification(id, verified),
     onSuccess: async (_, { id, verified }) => {
-      toast.success(verified ? 'Profile verified' : 'Profile verification revoked');
+      toast.success(t(verified ? 'Profile verified' : 'Profile verification revoked'));
       await Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.adminUsers(user?.sub) }),
         qc.invalidateQueries({ queryKey: queryKeys.profile(id) }),
@@ -56,15 +58,15 @@ export default function AdminUsers() {
       ]);
     },
     onError: (err) =>
-      toast.error(getErrorMessage(err, 'Failed to update profile verification')),
+      toast.error(t(getErrorMessage(err, t('Failed to update profile verification')))),
   });
 
   if (user?.role !== 'admin') return <Navigate to={ROUTES.home} replace />;
-  if (isLoading) return <p className="text-gray-500">Loading users…</p>;
+  if (isLoading) return <p className="text-gray-500">{t('Loading users…')}</p>;
   if (isError) return (
     <div role="alert">
-      <p className="text-red-700">Failed to load users.</p>
-      <button onClick={() => void refetch()} className="mt-2 text-teal-600 hover:underline">Try again</button>
+      <p className="text-red-700">{t('Failed to load users.')}</p>
+      <button onClick={() => void refetch()} className="mt-2 text-teal-600 hover:underline">{t('Try again')}</button>
     </div>
   );
 
@@ -75,10 +77,10 @@ export default function AdminUsers() {
           to={ROUTES.adminDashboard}
           className="text-teal-600 hover:underline text-sm"
         >
-          ← Dashboard
+          ← {t('Dashboard')}
         </Link>
         <h1 className="text-xl font-bold text-gray-900 sm:text-2xl">
-          User Management 👥
+          {t('User Management 👥')}
         </h1>
       </div>
 

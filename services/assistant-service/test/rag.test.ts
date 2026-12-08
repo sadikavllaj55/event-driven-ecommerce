@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type pg from 'pg';
 import { chunkMarkdown, parseDocument } from '../src/rag/markdown.ts';
 import { HybridRetriever, reciprocalRankFusion } from '../src/rag/hybridRetriever.ts';
+import { retrievalRankingMetrics } from '../src/rag/eval.ts';
 import type { Embedder } from '../src/rag/embedder.ts';
 import type { Reranker } from '../src/rag/reranker.ts';
 import { logger } from './helpers/fakes.ts';
@@ -40,6 +41,16 @@ test('chunkMarkdown: one chunk per ## section, long sections split on paragraphs
 test('reciprocalRankFusion rewards items ranked well by both methods', () => {
   const fused = [...reciprocalRankFusion([['a', 'b', 'c'], ['c', 'a', 'd']]).keys()];
   assert.deepEqual(fused, ['a', 'c', 'b', 'd']);
+});
+
+test('retrieval ranking metrics score multiple relevant chunks at the requested cutoff', () => {
+  const metrics = retrievalRankingMetrics(['Chunk A', 'Chunk B'], ['Chunk B', 'Unrelated', 'Chunk A'], 2);
+  assert.equal(metrics.recallAtK, 0.5);
+  assert.equal(metrics.mrr, 1);
+  assert.ok(Math.abs(metrics.ndcgAtK - 1 / (1 + 1 / Math.log2(3))) < 1e-12);
+  assert.deepEqual(retrievalRankingMetrics(['Chunk A'], [], 5), { recallAtK: 0, mrr: 0, ndcgAtK: 0 });
+  assert.throws(() => retrievalRankingMetrics([], [], 5), /at least one relevant title/);
+  assert.throws(() => retrievalRankingMetrics(['Chunk A'], [], 0), /k must be a positive integer/);
 });
 
 type Row = { id: string; heading: string; content: string; title: string; url: string | null; slug: string; similarity: number };

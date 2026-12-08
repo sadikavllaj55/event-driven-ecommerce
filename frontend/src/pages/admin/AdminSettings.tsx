@@ -7,6 +7,7 @@ import { queryKeys } from '../../api/queryKeys';
 import { useAuth } from '../../auth/AuthContext';
 import { ROUTES } from '../../constants/routes';
 import { getErrorMessage } from '../../utils/errors';
+import { useLocale } from '../../localization/LocaleContext';
 
 // Human-friendly metadata for known setting keys.
 // Unknown keys still render (as plain text inputs) — new settings need no UI change.
@@ -24,6 +25,7 @@ const SETTING_META: Record<
 
 export default function AdminSettings() {
   const { user } = useAuth();
+  const { t } = useLocale();
 
   const { data: settings, isLoading } = useQuery({
     queryKey: queryKeys.adminSettings(user?.sub),
@@ -32,7 +34,7 @@ export default function AdminSettings() {
   });
 
   if (user?.role !== 'admin') return <Navigate to={ROUTES.home} replace />;
-  if (isLoading) return <p className="text-gray-500">Loading settings…</p>;
+  if (isLoading) return <p className="text-gray-500">{t('Loading settings…')}</p>;
 
   return (
     <div className="w-full max-w-2xl min-w-0">
@@ -41,16 +43,16 @@ export default function AdminSettings() {
           to={ROUTES.adminDashboard}
           className="text-teal-600 hover:underline text-sm"
         >
-          ← Dashboard
+          ← {t('Dashboard')}
         </Link>
         <h1 className="text-xl font-bold text-gray-900 sm:text-2xl">
-          Settings ⚙️
+          {t('Settings ⚙️')}
         </h1>
       </div>
 
       <div className="bg-white rounded-lg shadow-sm divide-y">
         {(!settings || settings.length === 0) && (
-          <p className="p-4 text-gray-500 text-sm">No settings found.</p>
+          <p className="p-4 text-gray-500 text-sm">{t('No settings found.')}</p>
         )}
         {settings?.map((s) => (
           <SettingRow key={s.key} setting={s} />
@@ -58,7 +60,7 @@ export default function AdminSettings() {
       </div>
 
       <p className="text-xs text-gray-400 mt-4">
-        Changes take effect immediately — no redeploy needed.
+        {t('Changes take effect immediately — no redeploy needed.')}
       </p>
     </div>
   );
@@ -68,6 +70,7 @@ export default function AdminSettings() {
 function SettingRow({ setting }: { setting: Setting }) {
   const qc = useQueryClient();
   const { user } = useAuth();
+  const { locale, t } = useLocale();
   const meta = SETTING_META[setting.key];
   const [value, setValue] = useState(setting.value);
   const isDirty = value !== setting.value;
@@ -77,16 +80,16 @@ function SettingRow({ setting }: { setting: Setting }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.adminSettings(user?.sub) });
       qc.invalidateQueries({ queryKey: queryKeys.publicSettings });
-      toast.success('Setting saved');
+      toast.success(t('Setting saved'));
     },
     onError: (err) =>
-      toast.error(getErrorMessage(err, 'Failed to save setting')),
+      toast.error(t(getErrorMessage(err, t('Failed to save setting')))),
   });
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!value.trim()) {
-      toast.error('Value cannot be empty');
+      toast.error(t('Value cannot be empty'));
       return;
     }
     save.mutate();
@@ -99,13 +102,13 @@ function SettingRow({ setting }: { setting: Setting }) {
     >
       <div className="flex-1 min-w-0">
         <p className="font-medium text-gray-900">
-          {meta?.label ?? setting.key}
+          {meta ? t(meta.label) : setting.key}
         </p>
         {meta?.description && (
-          <p className="text-sm text-gray-500">{meta.description}</p>
+          <p className="text-sm text-gray-500">{t(meta.description)}</p>
         )}
         <p className="text-xs text-gray-400 mt-1">
-          Last updated {new Date(setting.updated_at).toLocaleString()}
+          {t('Last updated {date}', { date: new Date(setting.updated_at).toLocaleString(locale) })}
         </p>
       </div>
 
@@ -122,7 +125,7 @@ function SettingRow({ setting }: { setting: Setting }) {
           disabled={!isDirty || save.isPending}
           className="bg-teal-600 text-white px-4 py-2 rounded font-medium hover:bg-teal-700 disabled:opacity-40"
         >
-          {save.isPending ? 'Saving…' : 'Save'}
+          {save.isPending ? t('Saving…') : t('Save')}
         </button>
       </div>
     </form>

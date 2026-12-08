@@ -4,6 +4,8 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider } from './auth/AuthContext';
 import { Toaster } from 'react-hot-toast';
+import { ThemeProvider } from './theme/ThemeProvider';
+import { LocaleProvider } from './localization/LocaleProvider';
 
 import './index.css';
 import App from './App.tsx';
@@ -20,13 +22,17 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AuthProvider>
-          <App />
-          <Toaster position="top-center" />
-        </AuthProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <LocaleProvider>
+      <ThemeProvider>
+        <QueryClientProvider client={queryClient}>
+          <BrowserRouter>
+            <AuthProvider>
+              <App />
+              <Toaster position="top-center" />
+            </AuthProvider>
+          </BrowserRouter>
+        </QueryClientProvider>
+      </ThemeProvider>
+    </LocaleProvider>
   </StrictMode>,
 );

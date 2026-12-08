@@ -30,6 +30,33 @@ wait_for_ollama() {
 # Normalizes "bge-m3" -> "bge-m3:latest" to match `ollama list` names.
 full_name() { [[ "$1" == *:* ]] && echo "$1" || echo "$1:latest"; }
 
+model_id() {
+  local name
+  name="$(full_name "$1")"
+  ollama list | awk -v name="$name" 'NR > 1 && $1 == name { print $2; exit }'
+}
+
+locked_model_id() {
+  local name
+  name="$(full_name "$1")"
+  [[ -f "$OLLAMA_CONFIG_DIR/models.lock" ]] || return 0
+  awk -v name="$name" '$1 == name { print $2; exit }' "$OLLAMA_CONFIG_DIR/models.lock"
+}
+
+write_model_lock() {
+  local lock="$OLLAMA_CONFIG_DIR/models.lock"
+  local tmp
+  tmp="$(mktemp "${lock}.XXXXXX")"
+  if ! {
+    echo "# Managed by scripts/ollama/*.sh. Model -> Ollama model ID (12-character digest prefix)."
+    ollama list | awk 'NR > 1 { print $1, $2 }' | sort
+  } >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  mv "$tmp" "$lock"
+}
+
 has_model() {
-  ollama list | awk 'NR > 1 { print $1 }' | grep -qxF "$(full_name "$1")"
+  [[ -n "$(model_id "$1")" ]]
 }

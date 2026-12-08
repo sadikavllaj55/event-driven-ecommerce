@@ -12,6 +12,7 @@ import { getErrorMessage } from '../utils/errors';
 import { conditionSchema } from '../api/schemas';
 import { GENDERS } from '../constants/product';
 import type { CreateProductInput } from '../types';
+import { useLocale } from '../localization/LocaleContext';
 
 interface Props {
   initialValues?: ProductFormValues;
@@ -35,6 +36,7 @@ export default function ProductForm({
   const [newImages, setNewImages] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const { maxImages } = usePublicSettings();
+  const { t } = useLocale();
 
   function update(field: keyof ProductFormValues, value: string) {
     setForm((f) => ({ ...f, [field]: value }));
@@ -49,7 +51,7 @@ export default function ProductForm({
       !Number.isFinite(salePrice) ||
       salePrice < 0
     ) {
-      toast.error('Name and a valid sale price are required');
+      toast.error(t('Name and a valid sale price are required'));
       return;
     }
 
@@ -61,17 +63,17 @@ export default function ProductForm({
       (!Number.isFinite(originalPrice) ||
         Math.round(originalPrice * 100) <= Math.round(salePrice * 100))
     ) {
-      toast.error('Original price must be higher than the sale price');
+      toast.error(t('Original price must be higher than the sale price'));
       return;
     }
 
     const condition = conditionSchema.safeParse(form.condition);
     if (!condition.success) {
-      toast.error('Choose a condition');
+      toast.error(t('Choose a condition'));
       return;
     }
     if (!GENDERS.some((department) => department.value === form.gender)) {
-      toast.error('Choose a department');
+      toast.error(t('Choose a department'));
       return;
     }
 
@@ -98,7 +100,7 @@ export default function ProductForm({
         newImages,
       );
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Something went wrong'));
+      toast.error(t(getErrorMessage(err, t('Something went wrong'))));
     } finally {
       setSubmitting(false);
     }
@@ -109,7 +111,7 @@ export default function ProductForm({
       <ProductFormFields form={form} onChange={update} />
       <div>
         <label className="mb-1.5 block text-xs font-semibold text-gray-600">
-          Photos
+          {t('Photos')}
         </label>
         <ImageUploader
           images={newImages}
@@ -133,7 +135,7 @@ export default function ProductForm({
         aria-busy={submitting}
         className="h-12 w-full rounded-lg bg-teal-700 px-5 text-sm font-semibold text-white shadow-sm transition duration-150 hover:bg-teal-800 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-teal-500/20 active:scale-[.99] disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none motion-reduce:transition-none"
       >
-        {submitting ? submittingLabel : submitLabel}
+        {t(submitting ? submittingLabel : submitLabel)}
       </button>
     </form>
   );

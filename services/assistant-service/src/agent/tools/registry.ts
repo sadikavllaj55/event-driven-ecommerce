@@ -2,10 +2,10 @@ import { z } from 'zod';
 import type { Tool, ToolCall } from '../../llm/router.ts';
 import type { Logger } from '../../observability/logger.ts';
 import { withTimeout, TimeoutError } from '../../infra/timeout.ts';
+import { withSpan } from '../../observability/tracing.ts';
 import type { Card } from '../types.ts';
 import type { PendingActionStore } from './pendingActions.ts';
 import type { ToolRateLimiter } from './rateLimiter.ts';
-import { redactPII } from '../../guardrails/pii.ts';
 
 export interface ToolContext {
   /** From the verified JWT via the gateway. Tools must use this, never an id from model arguments. */
@@ -102,7 +102,7 @@ export class ToolRegistry {
     }
     if (tool.kind === 'write') return this.#propose(tool, parsed.data, ctx);
     try {
-      const output = await this.#run(tool, ctx, (c) => tool.execute(parsed.data, c));
+      const output = await this.#run(tool, ctx, (c) => tool.execute(parsed.data, c), 'execute');
       const content = JSON.stringify(output.data);
       return {
         ok: true,
@@ -126,15 +126,13 @@ export class ToolRegistry {
     const parsed = tool?.schema.safeParse(action.args);
     if (!tool || tool.kind !== 'write' || !parsed?.success) return { ok: false, status: 'failed', message: 'This action is no longer available.' };
     const audit = {
-      userId: ctx.userId,
       conversationId: action.conversationId,
       tool: action.tool,
       actionId,
-      args: JSON.parse(redactPII(JSON.stringify(action.args)).text) as unknown,
     };
     const started = performance.now();
     try {
-      const output = await this.#run(tool, { ...ctx, conversationId: action.conversationId }, (c) => tool.execute(parsed.data, c));
+      const output = await this.#run(tool, { ...ctx, conversationId: action.conversationId }, (c) => tool.execute(parsed.data, c), 'confirm');
       ctx.log.info({ ...audit, status: 'executed', durationMs: Math.round(performance.now() - started) }, 'confirmed assistant tool action');
       return { ok: true, status: 'executed', message: action.label, data: output.data };
     } catch (err) {
@@ -146,7 +144,7 @@ export class ToolRegistry {
   async #propose(tool: AgentTool, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolExecution> {
     if (!this.#pending) return { ok: false, content: JSON.stringify({ error: 'Actions are not available right now.' }) };
     try {
-      const label = tool.describe ? await this.#run(tool, ctx, (c) => tool.describe!(args, c)) : tool.description;
+      const label = tool.describe ? await this.#run(tool, ctx, (c) => tool.describe!(args, c), 'describe') : tool.description;
       const action = await this.#pending.create({ userId: ctx.userId, conversationId: ctx.conversationId, tool: tool.name, args, label });
       return {
         ok: true,
@@ -163,15 +161,28 @@ export class ToolRegistry {
   }
 
   /** Runs with a per-call signal so a timeout also aborts the underlying HTTP request. */
-  #run<T>(tool: AgentTool, ctx: ToolContext, fn: (ctx: ToolContext) => Promise<T>): Promise<T> {
+  #run<T>(
+    tool: AgentTool,
+    ctx: ToolContext,
+    fn: (ctx: ToolContext) => Promise<T>,
+    operation: 'execute' | 'confirm' | 'describe',
+  ): Promise<T> {
     const timeoutMs = tool.timeoutMs ?? this.defaultTimeoutMs;
     const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(timeoutMs)]);
-    return withTimeout(fn({ ...ctx, signal }), timeoutMs, `tool ${tool.name}`);
+    return withSpan(
+      `assistant.tool.${operation}`,
+      {
+        'assistant.tool.name': tool.name,
+        'assistant.tool.kind': tool.kind,
+        'langfuse.observation.type': 'tool',
+      },
+      () => withTimeout(fn({ ...ctx, signal }), timeoutMs, `tool ${tool.name}`),
+    );
   }
 
   #errorMessage(name: string, err: unknown, ctx: ToolContext): string {
     if (err instanceof ToolInputError) return err.message;
-    ctx.log.warn({ tool: name, err: (err as Error).message }, 'tool failed');
+    ctx.log.warn({ tool: name, errType: (err as Error).name }, 'tool failed');
     if (err instanceof TimeoutError || (err as Error).name === 'TimeoutError') return 'The service did not respond in time.';
     return 'The service is temporarily unavailable.';
   }

@@ -1,4 +1,4 @@
-import { withSpan } from '../observability/tracing.ts';
+import { withLangfuseAttributes, withSpan } from '../observability/tracing.ts';
 import { LlmAbortedError } from '../llm/router.ts';
 import { END, languageOf, type AgentDeps, type AgentNode, type NodeName, type Transition } from './deps.ts';
 import { PROMPT_VERSION } from './prompts.ts';
@@ -60,6 +60,8 @@ export function initialState(input: AgentInput): AgentState {
     finishReason: null,
     models: new Set(),
     usage: { promptTokens: 0, completionTokens: 0 },
+    promptVersion: PROMPT_VERSION,
+    promptInstructions: '',
   };
 }
 
@@ -88,11 +90,16 @@ export class Assistant {
       log: log.child({ conversationId: input.conversationId }),
     };
 
-    ctx.emit({ type: 'meta', conversationId: input.conversationId, messageId: input.messageId, promptVersion: PROMPT_VERSION, schemaVersion: 1 });
-
     let node: NodeName | typeof END = 'guard_in';
     let release: (() => void) | undefined;
     try {
+      const selectedPrompt = await this.deps.promptVariants?.select(input.userId);
+      if (selectedPrompt) {
+        state.promptVersion = selectedPrompt.promptVersion;
+        state.promptInstructions = selectedPrompt.instructions;
+      }
+      ctx.emit({ type: 'meta', conversationId: input.conversationId, messageId: input.messageId, promptVersion: state.promptVersion, schemaVersion: 1 });
+
       while (node !== END) {
         if (!release && this.deps.admission && !NO_LLM_NODES.has(node)) {
           const a = this.deps.admission;
@@ -103,7 +110,15 @@ export class Assistant {
         if (signal.aborted) throw new LlmAbortedError('request aborted');
         const current: NodeName = node;
         const start = performance.now();
-        const transition: Transition = await withSpan(`agent.${current}`, { 'agent.node': current }, () => NODES[current](state, this.deps, ctx));
+        const transition: Transition = await withLangfuseAttributes(
+          { 'langfuse.trace.metadata.promptVersion': state.promptVersion },
+          () =>
+            withSpan(
+              `agent.${current}`,
+              { 'agent.node': current, 'langfuse.observation.type': 'agent' },
+              () => NODES[current](state, this.deps, ctx),
+            ),
+        );
         steps.push({ node: current, ms: Math.round(performance.now() - start) });
         Object.assign(state, transition.patch);
         node = transition.next;
@@ -139,8 +154,8 @@ export class Assistant {
     if (state.cacheable && cacheableIntent && !state.cached && state.finishReason === 'answered' && state.grounding?.grounded && state.attempts === 0 && this.deps.semanticCache) {
       const scope = { language: languageOf(state), intent: state.classification!.intent };
       void this.deps.semanticCache
-        .store(state.message, scope, state.answer, citations.map(({ type: _t, ...c }) => c))
-        .catch((err: Error) => ctx.log.warn({ err: err.message }, 'semantic cache store failed'));
+        .store(state.message, scope, state.answer, citations.map(({ type: _t, ...c }) => c), state.promptVersion)
+        .catch((err: Error) => ctx.log.warn({ errType: err.name }, 'semantic cache store failed'));
     }
     ctx.log.info(
       { intent: state.classification?.intent, finishReason: state.finishReason, steps: steps.map((s) => s.node).join('>'), tools: state.tools.length, latencyMs: Math.round(performance.now() - started) },

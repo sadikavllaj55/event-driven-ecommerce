@@ -44,6 +44,9 @@ export interface AgentDeps {
   settings: AgentSettings;
   now?: () => Date;
   semanticCache?: Pick<SemanticCache, 'lookup' | 'store'>;
+  promptVariants?: {
+    select(userId: string): Promise<{ promptVersion: string; instructions: string }>;
+  };
   /** Admission control, acquired lazily before the first LLM step (cache hits never queue). */
   admission?: Pick<Semaphore, 'acquire' | 'active' | 'waiting' | 'o'>;
 }

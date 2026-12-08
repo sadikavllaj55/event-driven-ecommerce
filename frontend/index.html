@@ -5,6 +5,22 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>frontend</title>
+    <script>
+      const preference = localStorage.getItem('marketplace-theme-preference');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme =
+        preference === 'dark' || (preference !== 'light' && prefersDark)
+          ? 'dark'
+          : 'light';
+      const locale = localStorage.getItem('marketplace-locale');
+      const supportedLocales = ['en', 'sq', 'de'];
+      const browserLocale = navigator.language.toLowerCase().slice(0, 2);
+      document.documentElement.lang = supportedLocales.includes(locale ?? '')
+        ? locale
+        : supportedLocales.includes(browserLocale)
+          ? browserLocale
+          : 'en';
+    </script>
   </head>
   <body>
     <div id="root"></div>

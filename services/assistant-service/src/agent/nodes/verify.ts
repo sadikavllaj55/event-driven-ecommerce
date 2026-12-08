@@ -50,7 +50,7 @@ export const verify: AgentNode = async (state, deps, ctx) => {
   } catch (err) {
     if (err instanceof LlmAbortedError) throw err;
     // Fail open: the answer was generated under grounding instructions; availability wins over a judge glitch.
-    ctx.log.warn({ err: (err as Error).message }, 'grounding check failed, accepting answer');
+    ctx.log.warn({ errType: (err as Error).name }, 'grounding check failed, accepting answer');
     return { next: END };
   }
 
@@ -59,7 +59,7 @@ export const verify: AgentNode = async (state, deps, ctx) => {
 };
 
 function ungrounded(state: Readonly<AgentState>, ctx: RunContext, grounding: Grounding): Transition {
-  ctx.log.info({ unsupportedClaims: grounding.unsupportedClaims, attempt: state.attempts }, 'answer not grounded');
+  ctx.log.info({ unsupportedClaimCount: grounding.unsupportedClaims.length, attempt: state.attempts }, 'answer not grounded');
   ctx.emit({ type: 'revise', reason: 'ungrounded' });
   if (state.attempts === 0) return { next: 'generate', patch: { grounding, attempts: 1, answer: '' } };
   return { next: 'handoff', patch: { grounding, answer: '', handoffReason: 'ungrounded_answer' } };

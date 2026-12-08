@@ -5,6 +5,7 @@ import {
   type AssistantConversationSummary,
 } from '../api/assistant';
 import AssistantChatPanel from '../components/assistant/AssistantChatPanel';
+import { useLocale } from '../localization/LocaleContext';
 
 interface Selection {
   id: string | null;
@@ -12,6 +13,7 @@ interface Selection {
 }
 
 export default function AssistantPage() {
+  const { locale, t } = useLocale();
   const [conversations, setConversations] = useState<AssistantConversationSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection>({ id: null, key: 0 });
@@ -26,13 +28,13 @@ export default function AssistantPage() {
       .then(setConversations)
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        setLoadError(error instanceof Error ? error.message : 'Could not load conversations');
+        setLoadError(t(error instanceof Error ? error.message : 'Could not load conversations'));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [refreshVersion]);
+  }, [refreshVersion, t]);
 
   const refreshConversations = useCallback(() => {
     setLoading(true);
@@ -59,9 +61,9 @@ export default function AssistantPage() {
       await assistantApi.deleteConversation(conversation.id);
       if (selectedId === conversation.id) startNewConversation();
       refreshConversations();
-      toast.success('Conversation deleted');
+      toast.success(t('Conversation deleted'));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not delete conversation');
+      toast.error(t(error instanceof Error ? error.message : 'Could not delete conversation'));
     }
   }
 
@@ -69,13 +71,13 @@ export default function AssistantPage() {
     <section className="space-y-5">
       <header>
         <p className="text-sm font-semibold uppercase tracking-wide text-[var(--market-primary)]">
-          Marketplace help
+          {t('Marketplace help')}
         </p>
         <h1 className="mt-1 text-2xl font-bold text-[var(--market-ink)] sm:text-3xl">
-          Assistant
+          {t('Assistant')}
         </h1>
         <p className="mt-1 text-sm text-gray-600">
-          Ask about products, orders, or marketplace policies.
+          {t('Ask about products, orders, or marketplace policies.')}
         </p>
       </header>
 
@@ -86,17 +88,17 @@ export default function AssistantPage() {
         >
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 id="assistant-history-heading" className="font-semibold text-[var(--market-ink)]">
-              Recent conversations
+              {t('Recent conversations')}
             </h2>
             <button
               type="button"
               onClick={startNewConversation}
               className="min-h-10 rounded-lg bg-[var(--market-primary)] px-3 py-2 text-xs font-semibold text-white hover:bg-[var(--market-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--market-primary)]"
             >
-              New chat
+              {t('New chat')}
             </button>
           </div>
-          {loading && <p role="status" className="p-2 text-sm text-gray-500">Loading…</p>}
+          {loading && <p role="status" className="p-2 text-sm text-gray-500">{t('Loading…')}</p>}
           {loadError && (
             <div className="space-y-2 p-2 text-sm text-red-700">
               <p role="alert">{loadError}</p>
@@ -105,19 +107,19 @@ export default function AssistantPage() {
                 onClick={refreshConversations}
                 className="font-semibold underline underline-offset-2"
               >
-                Try again
+                {t('Try again')}
               </button>
             </div>
           )}
           {!loading && !loadError && conversations.length === 0 && (
-            <p className="p-2 text-sm text-gray-500">Your conversations will appear here.</p>
+            <p className="p-2 text-sm text-gray-500">{t('Your conversations will appear here.')}</p>
           )}
           <ul className="space-y-1">
             {conversations.map((conversation) => {
               const label =
                 conversation.title?.trim() ||
                 conversation.lastMessage?.trim() ||
-                'Conversation';
+                t('Conversation');
               return (
                 <li key={conversation.id} className="flex items-start gap-1">
                   <button
@@ -132,12 +134,12 @@ export default function AssistantPage() {
                   >
                     <span className="block truncate font-medium">{label}</span>
                     <span className="block text-xs text-gray-500">
-                      {new Date(conversation.updatedAt).toLocaleDateString()}
+                      {new Date(conversation.updatedAt).toLocaleDateString(locale)}
                     </span>
                   </button>
                   <button
                     type="button"
-                    aria-label={`Delete ${label}`}
+                    aria-label={t('Delete {label}', { label })}
                     onClick={(event) => void deleteConversation(event, conversation)}
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                   >

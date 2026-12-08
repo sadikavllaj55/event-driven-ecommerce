@@ -1,11 +1,14 @@
+import { useLocale } from '../localization/LocaleContext';
+
 export default function VerifiedBadge({ verified }: { verified?: boolean }) {
+  const { t } = useLocale();
   if (!verified) return null;
 
   return (
     <span
       role="img"
-      aria-label="Admin-verified profile"
-      title="Profile verified by an admin"
+      aria-label={t('Admin-verified profile')}
+      title={t('Profile verified by an admin')}
       className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--market-primary)] text-white"
     >
       <svg

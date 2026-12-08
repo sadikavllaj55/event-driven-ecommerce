@@ -5,11 +5,9 @@ import {
   parsePhoneNumberFromString,
   type CountryCode,
 } from 'libphonenumber-js';
+import { useLocale } from '../localization/LocaleContext';
 
-const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
-const countries = getCountries().sort((left, right) =>
-  (countryNames.of(left) ?? left).localeCompare(countryNames.of(right) ?? right),
-);
+const countries = getCountries();
 
 function flag(country: CountryCode) {
   return String.fromCodePoint(
@@ -41,6 +39,11 @@ export default function PhoneNumberField({
   onChange: (value: string) => void;
 }) {
   const id = useId();
+  const { locale, t } = useLocale();
+  const countryNames = new Intl.DisplayNames([locale], { type: 'region' });
+  const sortedCountries = [...countries].sort((left, right) =>
+    (countryNames.of(left) ?? left).localeCompare(countryNames.of(right) ?? right),
+  );
   const [parts, setParts] = useState(() => splitNumber(value));
   const prefix = `+${getCountryCallingCode(parts.country)}`;
 
@@ -61,7 +64,7 @@ export default function PhoneNumberField({
         htmlFor={id}
         className="block font-medium text-[var(--market-ink)]"
       >
-        Phone number
+        {t('Phone number')}
       </label>
       <div className="mt-1.5 flex min-w-0 items-stretch rounded-xl border border-[var(--market-border)] bg-white transition-[border-color,box-shadow] hover:border-[var(--market-primary)]/40 focus-within:border-[var(--market-primary)] focus-within:ring-4 focus-within:ring-[var(--market-primary)]/10">
         <div className="relative my-1 ml-1 flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[var(--market-page)] px-2 text-[var(--market-ink)] transition-colors hover:bg-[var(--market-border)] focus-within:ring-2 focus-within:ring-[var(--market-primary)]/30 has-[:disabled]:opacity-50">
@@ -71,7 +74,7 @@ export default function PhoneNumberField({
             <path d="m6 8 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <select
-            aria-label="Phone country and dialing code"
+            aria-label={t('Phone country and dialing code')}
             value={parts.country}
             onChange={(event) => {
               const country = countries.find((code) => code === event.target.value);
@@ -79,9 +82,9 @@ export default function PhoneNumberField({
             }}
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-not-allowed"
           >
-            {countries.map((country) => (
+            {sortedCountries.map((country) => (
               <option key={country} value={country}>
-                {flag(country)} (+{getCountryCallingCode(country)}) {country}
+                {flag(country)} (+{getCountryCallingCode(country)}) {countryNames.of(country) ?? country}
               </option>
             ))}
           </select>
@@ -92,7 +95,7 @@ export default function PhoneNumberField({
           autoComplete="tel-national"
           value={parts.number}
           maxLength={30 - prefix.length - 1}
-          placeholder="Phone number"
+          placeholder={t('Phone number')}
           aria-describedby={`${id}-help`}
           onChange={(event) => {
             const number = event.target.value;
@@ -110,7 +113,7 @@ export default function PhoneNumberField({
         />
       </div>
       <p id={`${id}-help`} className="mt-1 text-xs text-gray-500">
-        Choose a code or paste a number starting with +.
+        {t('Choose a code or paste a number starting with +.')}
       </p>
     </div>
   );

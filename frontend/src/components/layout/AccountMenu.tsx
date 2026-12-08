@@ -8,6 +8,7 @@ import { queryKeys } from '../../api/queryKeys';
 import { ROUTES } from '../../constants/routes';
 import Avatar from '../Avatar';
 import VerifiedBadge from '../VerifiedBadge';
+import { useLocale } from '../../localization/LocaleContext';
 
 function MenuIcon({ children }: { children: ReactNode }) {
   return (
@@ -68,6 +69,7 @@ const itemClass =
 export default function AccountMenu() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { t } = useLocale();
   const { data: profile } = useQuery({
     queryKey: queryKeys.profile(user?.sub),
     queryFn: () => profileApi.get(user!.sub),
@@ -81,7 +83,7 @@ export default function AccountMenu() {
   return (
     <Menu as="div" className="relative">
       <MenuButton
-        aria-label={`Open account menu for ${displayName}`}
+        aria-label={`${t('Open account menu for')} ${displayName}`}
         className="group inline-flex h-11 items-center justify-center gap-1 rounded-full border border-[var(--market-border)] bg-white py-1 pl-1 pr-2 shadow-sm transition hover:border-[var(--market-primary)]/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--market-primary)]/20"
       >
         <Avatar
@@ -112,26 +114,26 @@ export default function AccountMenu() {
             <span className="text-[var(--market-primary)]">
               <ProfileIcon />
             </span>
-            Profile
+            {t('Profile')}
           </Link>
         </MenuItem>
         <MenuItem>
           <Link to={ROUTES.myProducts} className={itemClass}>
             <span className="text-[var(--market-primary)]"><ListingsIcon /></span>
-            My Listings
+            {t('My Listings')}
           </Link>
         </MenuItem>
         <MenuItem>
           <Link to={ROUTES.orders} className={itemClass}>
             <span className="text-[var(--market-primary)]"><OrdersIcon /></span>
-            Orders
+            {t('Orders')}
           </Link>
         </MenuItem>
         {user.role === 'admin' && (
           <MenuItem>
             <Link to={ROUTES.adminDashboard} className={`${itemClass} text-[var(--market-accent)]`}>
               <span className="text-[var(--market-accent)]"><ProfileIcon /></span>
-              Admin
+              {t('Admin')}
             </Link>
           </MenuItem>
         )}
@@ -148,7 +150,7 @@ export default function AccountMenu() {
             }}
           >
             <LogoutIcon />
-            Log out
+            {t('Log out')}
           </button>
         </MenuItem>
       </MenuItems>

@@ -4,6 +4,7 @@ import Layout from './components/layout/Layout';
 import ProductsPage from './pages/ProductsPage';
 import { ROUTES } from './constants/routes';
 import RequireAuth from './auth/RequireAuth';
+import { useLocale } from './localization/LocaleContext';
 
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
@@ -21,12 +22,17 @@ const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
 const AdminCategories = lazy(() => import('./pages/admin/AdminCategories'));
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
+const AdminSupportInbox = lazy(() => import('./pages/admin/AdminSupportInbox'));
+const AdminAssistantAnalytics = lazy(() => import('./pages/admin/AdminAssistantAnalytics'));
+const AdminAssistantManagement = lazy(() => import('./pages/admin/AdminAssistantManagement'));
 const EditProductPage = lazy(() => import('./pages/seller/EditProductPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const SellerShopPage = lazy(() => import('./pages/SellerShopPage'));
 const AssistantPage = lazy(() => import('./pages/AssistantPage'));
 
 function App() {
+  const { t } = useLocale();
+
   return (
     <Routes>
       {/* All pages share the Layout (header + outlet) */}
@@ -55,14 +61,17 @@ function App() {
           <Route path={ROUTES.adminUsers} element={<AdminUsers />} />
           <Route path={ROUTES.adminCategories} element={<AdminCategories />} />
           <Route path={ROUTES.adminSettings} element={<AdminSettings />} />
+          <Route path={ROUTES.adminSupportInbox} element={<AdminSupportInbox />} />
+          <Route path={ROUTES.adminAnalytics} element={<AdminAssistantAnalytics />} />
+          <Route path={ROUTES.adminAssistantManagement} element={<AdminAssistantManagement />} />
         </Route>
         <Route
           path="*"
           element={
             <section>
-              <h1 className="text-xl font-semibold mb-3">Page not found</h1>
+              <h1 className="text-xl font-semibold mb-3">{t('Page not found')}</h1>
               <Link to={ROUTES.home} className="text-teal-600 hover:underline">
-                Back to marketplace
+                {t('Back to marketplace')}
               </Link>
             </section>
           }

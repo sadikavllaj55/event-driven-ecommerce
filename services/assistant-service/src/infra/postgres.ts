@@ -10,7 +10,7 @@ export function createPgPool(url: string, logger: Logger): pg.Pool {
     application_name: 'assistant-service',
   });
   // Idle client errors (e.g. Postgres restart) must not crash the process.
-  pool.on('error', (err) => logger.error({ err }, 'postgres idle client error'));
+  pool.on('error', (err) => logger.error({ errType: err.name }, 'postgres idle client error'));
   return pool;
 }
 

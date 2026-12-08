@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { createApp, type AppDeps } from '../src/api/server.ts';
 import { createLogger } from '../src/observability/logger.ts';
+import { AssistantMetrics } from '../src/observability/metrics.ts';
 
 const logger = createLogger({ LOG_LEVEL: 'info', NODE_ENV: 'test', OTEL_SERVICE_NAME: 'test' });
 
@@ -58,6 +59,19 @@ test('/ready returns 503 while shutting down', async () => {
     const res = await fetch(`${base}/ready`);
     assert.equal(res.status, 503);
     assert.equal((await res.json()).status, 'shutting_down');
+  });
+});
+
+test('/metrics exposes Prometheus text and the live Ollama queue depth', async () => {
+  const metrics = new AssistantMetrics({ toolNames: [], ollamaQueueDepth: () => 3, ollamaUp: () => false });
+  await withServer({ metrics }, async (base) => {
+    const res = await fetch(`${base}/metrics`);
+    const body = await res.text();
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-type')!, /text\/plain/);
+    assert.match(body, /# HELP ollama_queue_depth/);
+    assert.match(body, /ollama_queue_depth 3/);
+    assert.match(body, /assistant_ollama_up 0/);
   });
 });
 

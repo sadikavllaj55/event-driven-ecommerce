@@ -1,3 +1,6 @@
+import { formatCurrency } from '../localization/format';
+import { useLocale } from '../localization/LocaleContext';
+
 type PriceSize = 'card' | 'seller' | 'detail' | 'cart';
 
 const sizes: Record<
@@ -35,6 +38,7 @@ export default function ProductPrice({
   originalPrice?: string | null;
   size?: PriceSize;
 }) {
+  const { locale, t } = useLocale();
   const saleCents = Math.round(Number(price) * 100);
   const originalCents = Number(originalPrice) * 100;
   const hasDiscount =
@@ -53,14 +57,16 @@ export default function ProductPrice({
   return (
     <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
       <span className={`${style.sale} tabular-nums text-[var(--market-ink)]`}>
-        <span className="sr-only">Sale price </span>€{price}
+        <span className="sr-only">{t('Sale price')} </span>
+        {formatCurrency(Number(price), locale)}
       </span>
       {hasDiscount && (
         <>
           <span
             className={`${style.original} tabular-nums text-red-600 line-through decoration-red-500/80`}
           >
-            <span className="sr-only">Original price </span>€{originalPrice}
+            <span className="sr-only">{t('Original price')} </span>
+            {formatCurrency(Number(originalPrice), locale)}
           </span>
           <span
             className={`${style.badge} rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-700`}

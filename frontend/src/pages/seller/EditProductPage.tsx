@@ -14,10 +14,12 @@ import {
   type ExistingImage,
 } from '../../components/productFormModel';
 import type { CreateProductInput } from '../../types';
+import { useLocale } from '../../localization/LocaleContext';
 
 export default function EditProductPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const { t } = useLocale();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { uploadImages } = useImageUpload();
@@ -36,13 +38,13 @@ export default function EditProductPage() {
   });
 
   if (!user) return <Navigate to={ROUTES.login} replace />;
-  if (isLoading) return <p className="text-gray-500">Loading…</p>;
+  if (isLoading) return <p className="text-gray-500">{t('Loading…')}</p>;
   if (isError || !product)
-    return <p className="text-red-500">Product not found.</p>;
+    return <p className="text-red-500">{t('Product not found.')}</p>;
 
   // UX guard only — the backend enforces ownership on every write
   if (product.seller_id !== user.sub) {
-    return <p className="text-red-500">You can only edit your own listings.</p>;
+    return <p className="text-red-500">{t('You can only edit your own listings.')}</p>;
   }
 
   function refreshCaches() {
@@ -50,13 +52,13 @@ export default function EditProductPage() {
   }
 
   async function handleRemoveImage(image: ExistingImage) {
-    if (!window.confirm('Delete this photo?')) return;
+    if (!window.confirm(t('Delete this photo?'))) return;
     try {
       await productApi.deleteImage(product!.id, image.id);
       refreshCaches(); // product refetches → image disappears from the uploader
-      toast.success('Photo deleted');
+      toast.success(t('Photo deleted'));
     } catch (err) {
-      toast.error(getErrorMessage(err, 'Failed to delete photo'));
+      toast.error(t(getErrorMessage(err, t('Failed to delete photo'))));
     }
   }
 
@@ -70,7 +72,7 @@ export default function EditProductPage() {
     try {
       await uploadImages(`/products/${product!.id}/images`, files);
       setPendingPhotos(null);
-      toast.success('Listing updated ✅');
+      toast.success(t('Listing updated ✅'));
       navigate(ROUTES.myProducts);
     } catch (error) {
       if (!(error instanceof ImageUploadError)) throw error;
@@ -84,26 +86,26 @@ export default function EditProductPage() {
   return (
     <div className="mx-auto w-full max-w-xl rounded-lg bg-white p-4 shadow-sm sm:p-6">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold text-gray-900">Edit listing ✏️</h1>
+        <h1 className="text-xl font-bold text-gray-900">{t('Edit listing ✏️')}</h1>
         <Link
           to={ROUTES.myProducts}
           className="text-sm text-teal-600 hover:underline"
         >
-          ← My listings
+          ← {t('My listings')}
         </Link>
       </div>
 
       {pendingPhotos ? (
         <div role="alert">
-          <p>Changes saved, but some photos failed to upload.</p>
+          <p>{t('Changes saved, but some photos failed to upload.')}</p>
           <button
             disabled={retrying}
             onClick={() => void finishPhotos(pendingPhotos)}
           >
-            {retrying ? 'Uploading...' : 'Retry photos'}
+            {retrying ? t('Uploading...') : t('Retry photos')}
           </button>
           <button onClick={() => navigate(ROUTES.myProducts)}>
-            Continue to my listings
+            {t('Continue to my listings')}
           </button>
         </div>
       ) : (
@@ -112,8 +114,8 @@ export default function EditProductPage() {
           initialValues={productToFormValues(product)}
           existingImages={product.images ?? []}
           onRemoveExistingImage={handleRemoveImage}
-          submitLabel="Save changes"
-          submittingLabel="Saving…"
+          submitLabel={t('Save changes')}
+          submittingLabel={t('Saving…')}
           onSubmit={handleUpdate}
         />
       )}

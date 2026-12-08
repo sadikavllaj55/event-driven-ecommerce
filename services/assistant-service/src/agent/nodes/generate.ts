@@ -32,6 +32,7 @@ export const generate: AgentNode = async (state, deps, ctx) => {
       now: deps.now?.() ?? new Date(),
       summary: state.input.summary,
       memory: state.input.memory,
+      variantInstructions: state.promptInstructions,
     }),
   };
   const messages: Message[] =
@@ -45,6 +46,15 @@ export const generate: AgentNode = async (state, deps, ctx) => {
 
   const traces: ToolTrace[] = [...state.tools];
   const cache = new Map<string, string>();
+  let consecutiveToolFailures = 0;
+  const repeatedToolFailures = (results: ToolRunResult[]) => {
+    for (const result of results) {
+      if (result.ok === false) consecutiveToolFailures++;
+      else if (result.ok === true) consecutiveToolFailures = 0;
+      if (consecutiveToolFailures >= 2) return true;
+    }
+    return false;
+  };
   let shown = '';
   let nudged = false;
   // All tool results in one turn share a token budget; later results are truncated, never the prompt.
@@ -60,6 +70,9 @@ export const generate: AgentNode = async (state, deps, ctx) => {
     const calls = policy.prefetch(state.classification!.slots).filter((c) => toolDefs.some((d) => d.function.name === c.function.name));
     if (calls.length > 0) {
       const results = await runTools(calls, policy.tools, state, deps, ctx, traces, cache);
+      if (repeatedToolFailures(results)) {
+        return { next: 'handoff', patch: { tools: traces, handoffReason: 'repeated_tool_failures' } };
+      }
       messages.push({ role: 'assistant', content: '', tool_calls: calls });
       for (const r of results) messages.push({ role: 'tool', tool_name: r.name, content: untrustedToolResult(budgetToolResult(r.content)) });
     }
@@ -94,6 +107,9 @@ export const generate: AgentNode = async (state, deps, ctx) => {
       }
       messages.push({ role: 'assistant', content: result.content, tool_calls: result.toolCalls });
       const results = await runTools(result.toolCalls, policy.tools, state, deps, ctx, traces, cache);
+      if (repeatedToolFailures(results)) {
+        return { next: 'handoff', patch: { tools: traces, handoffReason: 'repeated_tool_failures' } };
+      }
       for (const r of results) messages.push({ role: 'tool', tool_name: r.name, content: untrustedToolResult(budgetToolResult(r.content)) });
       // Every call proposed a write action: reply deterministically from the labels. The 8B model
       // otherwise insists the action "has been added" before the user confirmed it.
@@ -138,6 +154,7 @@ function untrustedToolResult(content: string): string {
 interface ToolRunResult {
   name: string;
   content: string;
+  ok?: boolean;
   /** Set when the call created a pending write action (confirmation card). */
   proposalLabel?: string;
 }
@@ -171,7 +188,7 @@ async function runTools(
     traces.push({ name, args, ok: execution.ok, content: safeContent, durationMs: Math.round(performance.now() - start) });
     cache.set(key, safeContent);
     const label = execution.card?.type === 'confirmation' ? (execution.card.data as { label?: string }).label : undefined;
-    return { name, content: safeContent, proposalLabel: label };
+    return { name, content: safeContent, ok: execution.ok, proposalLabel: label };
   };
 
   // Independent calls run in parallel, bounded by maxParallelTools; results keep call order.

@@ -4,8 +4,10 @@ import { ROUTES } from '../constants/routes';
 import FavoriteButton from './FavoriteButton';
 import ProductPrice from './ProductPrice';
 import { CONDITION_LABELS, CONDITION_COLORS } from '../constants/product';
+import { useLocale } from '../localization/LocaleContext';
 
 export default function ProductCard({ product }: { product: ProductCardData }) {
+  const { t } = useLocale();
   const image = product.images?.[0]?.image_url ?? product.image_url;
 
   return (
@@ -29,7 +31,7 @@ export default function ProductCard({ product }: { product: ProductCardData }) {
               CONDITION_COLORS[product.condition] ?? 'bg-gray-100 text-gray-600'
             }`}
           >
-            {CONDITION_LABELS[product.condition] ?? product.condition}
+            {t(CONDITION_LABELS[product.condition] ?? product.condition)}
           </span>
         )}
       </div>

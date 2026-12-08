@@ -13,7 +13,7 @@ export function registerKnowledgeHandlers(consumer: EventConsumer, reingest: () 
     timer = setTimeout(() => {
       running = running
         .then(reingest)
-        .catch((err: Error) => logger.error({ err: err.message }, 'knowledge re-ingestion failed'));
+        .catch((err: Error) => logger.error({ errType: err.name }, 'knowledge re-ingestion failed'));
     }, debounceMs);
     timer.unref();
   });

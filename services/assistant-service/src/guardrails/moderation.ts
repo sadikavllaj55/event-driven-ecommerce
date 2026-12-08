@@ -9,9 +9,11 @@ export interface ContentModerator {
 /** Uses the configured local Llama Guard model; unrecognized responses fail closed. */
 export class LlamaGuardModerator implements ContentModerator {
   readonly #llm: LlmGateway;
+  readonly #onBlocked?: (direction: ModerationDirection) => void;
 
-  constructor(llm: LlmGateway) {
+  constructor(llm: LlmGateway, onBlocked?: (direction: ModerationDirection) => void) {
     this.#llm = llm;
+    this.#onBlocked = onBlocked;
   }
 
   async isSafe(text: string, direction: ModerationDirection, signal?: AbortSignal): Promise<boolean> {
@@ -33,7 +35,10 @@ ${speaker}: ${text}
     });
     const verdict = result.content.trim().split(/\s+/, 1)[0].toLowerCase();
     if (verdict === 'safe') return true;
-    if (verdict === 'unsafe') return false;
+    if (verdict === 'unsafe') {
+      this.#onBlocked?.(direction);
+      return false;
+    }
     throw new Error(`Llama Guard returned an invalid verdict: ${verdict || '(empty)'}`);
   }
 }

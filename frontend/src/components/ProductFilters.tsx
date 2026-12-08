@@ -8,6 +8,7 @@ import {
   ListboxOptions,
 } from '@headlessui/react';
 import { CONDITIONS } from '../constants/product';
+import { useLocale } from '../localization/LocaleContext';
 
 export interface ProductFilterValues {
   minPrice: string;
@@ -27,6 +28,7 @@ const emptyFilters: ProductFilterValues = {
 };
 
 export default function ProductFilters({ onApply, onReset }: Props) {
+  const { t } = useLocale();
   const [filters, setFilters] = useState(emptyFilters);
   const selectedCondition = CONDITIONS.find(({ value }) => value === filters.condition);
   const min = filters.minPrice === '' ? undefined : Number(filters.minPrice);
@@ -48,17 +50,17 @@ export default function ProductFilters({ onApply, onReset }: Props) {
 
   return (
     <form
-      aria-label="Product filters"
+      aria-label={t('Product filters')}
       onSubmit={handleSubmit}
       className="mt-4 border-t border-[var(--market-border)] pt-4"
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_auto_auto] lg:items-end">
         <label className="text-xs font-medium text-gray-600">
-          Minimum price
+          {t('Minimum price')}
           <div className="mt-1 flex min-h-11 items-center gap-2 rounded-xl border border-[var(--market-border)] bg-white px-3 text-sm text-gray-500 focus-within:ring-4 focus-within:ring-[var(--market-primary)]/10">
             <span aria-hidden="true">&euro;</span>
             <input
-              aria-label="Minimum price"
+              aria-label={t('Minimum price')}
               type="number"
               min="0"
               step="0.01"
@@ -66,16 +68,16 @@ export default function ProductFilters({ onApply, onReset }: Props) {
               value={filters.minPrice}
               onChange={(event) => setFilters({ ...filters, minPrice: event.target.value })}
               className="w-full bg-transparent text-[var(--market-ink)] outline-none"
-              placeholder="Any"
+              placeholder={t('Any')}
             />
           </div>
         </label>
         <label className="text-xs font-medium text-gray-600">
-          Maximum price
+          {t('Maximum price')}
           <div className="mt-1 flex min-h-11 items-center gap-2 rounded-xl border border-[var(--market-border)] bg-white px-3 text-sm text-gray-500 focus-within:ring-4 focus-within:ring-[var(--market-primary)]/10">
             <span aria-hidden="true">&euro;</span>
             <input
-              aria-label="Maximum price"
+              aria-label={t('Maximum price')}
               type="number"
               min="0"
               step="0.01"
@@ -83,12 +85,12 @@ export default function ProductFilters({ onApply, onReset }: Props) {
               value={filters.maxPrice}
               onChange={(event) => setFilters({ ...filters, maxPrice: event.target.value })}
               className="w-full bg-transparent text-[var(--market-ink)] outline-none"
-              placeholder="Any"
+              placeholder={t('Any')}
             />
           </div>
         </label>
         <Field className="min-w-0">
-          <Label className="text-xs font-medium text-gray-600">Condition</Label>
+          <Label className="text-xs font-medium text-gray-600">{t('Condition')}</Label>
           <Listbox
             value={filters.condition}
             onChange={(condition) => setFilters({ ...filters, condition })}
@@ -102,7 +104,7 @@ export default function ProductFilters({ onApply, onReset }: Props) {
                         {selectedCondition.icon}
                       </span>
                     )}
-                    <span className="truncate">{selectedCondition?.label ?? 'Any condition'}</span>
+                    <span className="truncate">{t(selectedCondition?.label ?? 'Any condition')}</span>
                   </span>
                   <span
                     aria-hidden="true"
@@ -126,7 +128,7 @@ export default function ProductFilters({ onApply, onReset }: Props) {
                             {option.icon}
                           </span>
                         )}
-                        <span>{option.label}</span>
+                        <span>{t(option.label)}</span>
                       </span>
                       <span aria-hidden="true" className="hidden text-[var(--market-primary)] group-data-[selected]:block">
                         ✓
@@ -143,19 +145,19 @@ export default function ProductFilters({ onApply, onReset }: Props) {
           disabled={hasInvalidRange}
           className="min-h-11 rounded-full bg-[var(--market-primary)] px-5 text-sm font-semibold text-white transition hover:bg-[var(--market-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Apply filters
+          {t('Apply filters')}
         </button>
         <button
           type="button"
           onClick={handleReset}
           className="min-h-11 rounded-full border border-[var(--market-border)] bg-white px-5 text-sm font-medium text-gray-600 transition hover:bg-[var(--market-page)]"
         >
-          Clear
+          {t('Clear')}
         </button>
       </div>
       {hasInvalidRange && (
         <p role="alert" className="mt-2 text-sm text-red-700">
-          Enter valid prices and make sure the minimum does not exceed the maximum.
+          {t('Enter valid prices and make sure the minimum does not exceed the maximum.')}
         </p>
       )}
     </form>

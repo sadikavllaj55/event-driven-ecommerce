@@ -25,6 +25,7 @@ export type SlotName = keyof Slots;
 export interface ChatTurn {
   role: 'user' | 'assistant';
   content: string;
+  finishReason?: FinishReason | null;
 }
 
 export interface KnowledgeChunk {
@@ -128,6 +129,8 @@ export interface AgentState {
   finishReason: FinishReason | null;
   models: Set<string>;
   usage: { promptTokens: number; completionTokens: number };
+  promptVersion: string;
+  promptInstructions: string;
 }
 
 export interface RunContext {

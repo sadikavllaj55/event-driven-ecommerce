@@ -4,6 +4,7 @@ import {
   ListboxOption,
   ListboxOptions,
 } from '@headlessui/react';
+import { useLocale } from '../localization/LocaleContext';
 
 export type SearchMode = 'Catalogue' | 'Members';
 
@@ -20,7 +21,8 @@ export default function BrowseSearchBar({
   onModeChange,
   onSearchChange,
 }: BrowseSearchBarProps) {
-  const label = mode === 'Members' ? 'Search for members' : 'Search for items';
+  const { t } = useLocale();
+  const label = t(mode === 'Members' ? 'Search for members' : 'Search for items');
 
   return (
     <div
@@ -30,7 +32,7 @@ export default function BrowseSearchBar({
       <Listbox value={mode} onChange={onModeChange}>
         <div className="relative shrink-0">
           <ListboxButton className="flex h-full min-w-28 items-center justify-between gap-3 rounded-l-xl border-r border-[var(--market-border)] px-3 py-3 text-sm font-medium text-[var(--market-ink)] focus:outline-none sm:min-w-36 sm:px-4">
-            {mode}
+            {t(mode)}
             <span
               aria-hidden="true"
               className="h-0 w-0 border-x-[5px] border-t-[6px] border-x-transparent border-t-[var(--market-primary)]"
@@ -43,7 +45,7 @@ export default function BrowseSearchBar({
                 value={option}
                 className="cursor-pointer px-4 py-3 text-gray-700 data-focus:bg-[var(--market-page)] data-selected:font-semibold data-selected:text-[var(--market-primary)]"
               >
-                {option}
+                {t(option)}
               </ListboxOption>
             ))}
           </ListboxOptions>

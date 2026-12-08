@@ -9,4 +9,4 @@ COPY . .
 
 EXPOSE 8080
 
-CMD ["node", "src/index.ts"]
+CMD ["node", "--import", "./src/instrumentation.ts", "src/index.ts"]

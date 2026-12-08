@@ -2,9 +2,11 @@ import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { ROUTES } from '../constants/routes';
 import type { Role } from '../types';
+import { useLocale } from '../localization/LocaleContext';
 
 export default function RequireAuth({ roles }: { roles?: readonly Role[] }) {
   const { user } = useAuth();
+  const { t } = useLocale();
   const location = useLocation();
   if (!user) {
     return (
@@ -18,9 +20,9 @@ export default function RequireAuth({ roles }: { roles?: readonly Role[] }) {
   if (roles && !roles.includes(user.role)) {
     return (
       <section role="alert">
-        <h1 className="text-xl font-semibold">Access denied</h1>
+        <h1 className="text-xl font-semibold">{t('Access denied')}</h1>
         <Link to={ROUTES.home} className="text-teal-600 hover:underline">
-          Back to marketplace
+          {t('Back to marketplace')}
         </Link>
       </section>
     );

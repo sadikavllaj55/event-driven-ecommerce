@@ -191,6 +191,78 @@ const MIGRATIONS: Migration[] = [
       );
       CREATE INDEX IF NOT EXISTS assistant_tool_audit_user ON assistant_tool_audit (user_id, created_at DESC);`,
   },
+  {
+    id: '005_support_tickets',
+    sql: `
+      CREATE TABLE IF NOT EXISTS support_tickets (
+        id               uuid PRIMARY KEY,
+        user_id          uuid NOT NULL,
+        conversation_id  uuid NOT NULL REFERENCES assistant_conversations(id) ON DELETE CASCADE,
+        reason           text NOT NULL,
+        intent           text,
+        language         text NOT NULL,
+        transcript       jsonb NOT NULL,
+        summary          text,
+        sentiment        text CHECK (sentiment IN ('positive', 'neutral', 'negative')),
+        analysis_status  text NOT NULL CHECK (analysis_status IN ('ready', 'failed')),
+        status           text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'claimed', 'resolved')),
+        assigned_to      uuid,
+        resolved_at      timestamptz,
+        created_at       timestamptz NOT NULL DEFAULT now(),
+        updated_at       timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS support_tickets_status_updated ON support_tickets (status, updated_at DESC);
+      CREATE INDEX IF NOT EXISTS support_tickets_user_created ON support_tickets (user_id, created_at DESC);`,
+  },
+  {
+    id: '006_admin_assistant_management',
+    sql: `
+      ALTER TABLE kb_documents ADD COLUMN IF NOT EXISTS markdown text NOT NULL DEFAULT '';
+      ALTER TABLE kb_documents ADD COLUMN IF NOT EXISTS managed boolean NOT NULL DEFAULT false;
+      ALTER TABLE kb_documents ADD COLUMN IF NOT EXISTS enabled boolean NOT NULL DEFAULT true;
+
+      CREATE TABLE IF NOT EXISTS assistant_prompt_variants (
+        id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        name            text NOT NULL,
+        version         integer NOT NULL CHECK (version > 0),
+        instructions    text NOT NULL,
+        traffic_percent integer NOT NULL DEFAULT 0 CHECK (traffic_percent BETWEEN 0 AND 100),
+        created_at      timestamptz NOT NULL DEFAULT now(),
+        UNIQUE (name, version)
+      );
+      CREATE INDEX IF NOT EXISTS assistant_prompt_variants_traffic ON assistant_prompt_variants (traffic_percent DESC) WHERE traffic_percent > 0;
+      CREATE INDEX IF NOT EXISTS assistant_messages_prompt_version ON assistant_messages (prompt_version) INCLUDE (finish_reason) WHERE role = 'assistant';
+      INSERT INTO assistant_prompt_variants (name, version, instructions, traffic_percent)
+      VALUES ('baseline', 1, '', 100)
+      ON CONFLICT (name, version) DO NOTHING;`,
+  },
+  {
+    id: '007_langfuse_trace_link',
+    sql: 'ALTER TABLE assistant_messages ADD COLUMN IF NOT EXISTS trace_id text;',
+  },
+  {
+    id: '008_online_evaluations',
+    sql: `
+      CREATE TABLE IF NOT EXISTS assistant_online_evaluations (
+        message_id      uuid PRIMARY KEY REFERENCES assistant_messages(id) ON DELETE CASCADE,
+        sampled_at      timestamptz NOT NULL DEFAULT now(),
+        scored_at       timestamptz,
+        intent          text,
+        language        text NOT NULL,
+        prompt_version  text,
+        judge_model     text,
+        status          text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processing', 'scored', 'failed')),
+        attempts        smallint NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        lease_until     timestamptz,
+        answer_relevancy real CHECK (answer_relevancy IS NULL OR answer_relevancy BETWEEN 0 AND 1),
+        tone            real CHECK (tone IS NULL OR tone BETWEEN 0 AND 1),
+        language_match  boolean
+      );
+      CREATE INDEX IF NOT EXISTS assistant_online_evaluations_status
+        ON assistant_online_evaluations (sampled_at) WHERE status IN ('pending', 'processing');
+      CREATE INDEX IF NOT EXISTS assistant_online_evaluations_scored
+        ON assistant_online_evaluations (scored_at DESC) WHERE status = 'scored';`,
+  },
 ];
 
 /** Applies pending migrations in order, serialized across replicas with an advisory lock. */

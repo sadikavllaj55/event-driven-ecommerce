@@ -9,6 +9,7 @@ import { categoryApi } from '../api/categories';
 import { queryKeys } from '../api/queryKeys';
 import { CONDITIONS, GENDERS } from '../constants/product';
 import type { ProductFormValues } from './productFormModel';
+import { useLocale } from '../localization/LocaleContext';
 
 interface Props {
   form: ProductFormValues;
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export default function ProductListingFields({ form, onChange }: Props) {
+  const { t } = useLocale();
   const { data: categories } = useQuery({
     queryKey: queryKeys.categories,
     queryFn: categoryApi.list,
@@ -24,7 +26,7 @@ export default function ProductListingFields({ form, onChange }: Props) {
   return (
     <section className="rounded-xl border border-gray-200 bg-gray-50 p-4">
       <h2 className="mb-4 text-sm font-semibold text-gray-900">
-        Listing details
+        {t('Listing details')}
       </h2>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <SelectField
@@ -69,6 +71,7 @@ function SelectField({
   placeholder?: string;
   options: readonly { value: string; label: string; icon?: string }[];
 }) {
+  const { t } = useLocale();
   const selected = options.find((option) => option.value === value);
 
   return (
@@ -76,7 +79,7 @@ function SelectField({
       {({ open }) => (
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-gray-600">
-            {label}
+            {t(label)}
           </label>
           <ListboxButton className="group flex h-12 w-full items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-3 text-left text-sm font-medium text-gray-800 shadow-sm transition-colors hover:border-gray-300 focus:outline-none focus-visible:border-teal-500 focus-visible:ring-4 focus-visible:ring-teal-500/10">
             <span
@@ -90,7 +93,9 @@ function SelectField({
                   {selected.icon}
                 </span>
               )}
-              <span className="truncate">{selected?.label ?? placeholder}</span>
+              <span className="truncate">
+                {t(selected?.label ?? placeholder ?? '')}
+              </span>
             </span>
             <span
               aria-hidden="true"
@@ -117,7 +122,7 @@ function SelectField({
                       {option.icon}
                     </span>
                   )}
-                  <span>{option.label}</span>
+                  <span>{t(option.label)}</span>
                 </span>
                 <span
                   aria-hidden="true"

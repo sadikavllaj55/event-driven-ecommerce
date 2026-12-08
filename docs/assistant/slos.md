@@ -36,7 +36,7 @@ Measured over a rolling 28-day window unless stated otherwise. Metrics are emitt
 
 | Alert | Condition | Severity |
 |---|---|---|
-| Ollama down | `/ready` failing > 2 min | Page |
+| Ollama down | `assistant_ollama_up == 0` for > 2 min | Page |
 | TTFT burn | p95 TTFT > 1.5 s for 15 min | Page |
 | Error spike | Error rate > 2 % for 10 min | Page |
 | Queue saturation | `ollama_queue_depth` > 20 for 5 min | Ticket |

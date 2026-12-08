@@ -10,7 +10,7 @@ export function createRedis(url: string, logger: Logger): Redis {
     enableOfflineQueue: false,
     retryStrategy: (times) => Math.min(times * 200, 5_000),
   });
-  redis.on('error', (err) => logger.warn({ err: err.message }, 'redis error'));
+  redis.on('error', (err) => logger.warn({ errType: err.name }, 'redis error'));
   return redis;
 }
 

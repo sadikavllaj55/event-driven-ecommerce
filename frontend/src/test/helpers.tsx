@@ -3,6 +3,8 @@ import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthProvider } from '../auth/AuthContext';
+import { ThemeProvider } from '../theme/ThemeProvider';
+import { LocaleProvider } from '../localization/LocaleProvider';
 
 export function tokenFor(id: string, role = 'buyer') {
   return `header.${btoa(
@@ -23,11 +25,15 @@ export function renderApp(ui: ReactElement, path = '/') {
     },
   });
   const rendered = render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[path]}>
-        <AuthProvider>{ui}</AuthProvider>
-      </MemoryRouter>
-    </QueryClientProvider>,
+    <LocaleProvider>
+      <ThemeProvider>
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={[path]}>
+            <AuthProvider>{ui}</AuthProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </ThemeProvider>
+    </LocaleProvider>,
   );
   return { ...rendered, client };
 }

@@ -8,6 +8,7 @@ import { requestLogger } from './middleware/logger.ts';
 import { createRateLimiter, rateLimiter } from './middleware/rateLimiter.ts';
 import { requireRole } from './middleware/rbac.ts';
 import cors from 'cors';
+import { stopTracing } from './instrumentation.ts';
 
 // ---------- Config ----------
 const PORT = process.env.PORT ?? '8080';
@@ -352,6 +353,97 @@ app.put(
   injectUserId,
   gateway(PRODUCT_SERVICE_URL),
 );
+app.get(
+  '/admin/support-tickets',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.get(
+  '/admin/support-tickets/:id',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.post(
+  '/admin/support-tickets/:id/claim',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.post(
+  '/admin/support-tickets/:id/replies',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.post(
+  '/admin/support-tickets/:id/resolve',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.get(
+  '/admin/assistant-analytics',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.get(
+  '/admin/assistant-prompts',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.post(
+  '/admin/assistant-prompts',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.put(
+  '/admin/assistant-prompts/traffic',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.get(
+  '/admin/knowledge-documents',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.get(
+  '/admin/knowledge-documents/:slug',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.put(
+  '/admin/knowledge-documents/:slug',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
+app.patch(
+  '/admin/knowledge-documents/:slug/status',
+  authenticate,
+  requireRole('admin'),
+  injectUserId,
+  gateway(ASSISTANT_SERVICE_URL),
+);
 // Admin user management (admin-only)
 app.get(
   '/admin/users',
@@ -390,6 +482,17 @@ app.patch(
   gateway(USER_SERVICE_URL),
 );
 
-app.listen(Number(PORT), () => {
+const server = app.listen(Number(PORT), () => {
   console.log(`API Gateway running on port ${PORT}`);
 });
+
+let shuttingDown = false;
+async function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await stopTracing();
+}
+
+process.once('SIGTERM', () => void shutdown());
+process.once('SIGINT', () => void shutdown());

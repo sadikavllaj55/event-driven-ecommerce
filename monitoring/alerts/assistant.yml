@@ -1,0 +1,65 @@
+groups:
+  - name: assistant
+    rules:
+      - alert: AssistantOllamaDown
+        expr: assistant_ollama_up == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: Ollama is unavailable to the assistant
+          description: The assistant's Ollama readiness probe has failed for more than two minutes.
+
+      - alert: AssistantTTFTBurn
+        expr: histogram_quantile(0.95, sum by (le) (rate(assistant_ttft_seconds_bucket[5m]))) > 1.5
+        for: 15m
+        labels:
+          severity: page
+        annotations:
+          summary: Assistant p95 time to first token exceeds the SLO
+          description: p95 TTFT has exceeded 1.5 seconds for 15 minutes.
+
+      - alert: AssistantResponseLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(assistant_response_seconds_bucket[5m]))) > 8
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: Assistant p95 response latency exceeds the SLO
+          description: p95 response latency has exceeded eight seconds for ten minutes.
+
+      - alert: AssistantErrorRateHigh
+        expr: sum(rate(assistant_requests_total{outcome="error"}[5m])) / clamp_min(sum(rate(assistant_requests_total{outcome!="aborted"}[5m])), 0.000001) > 0.02
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: Assistant error rate exceeds two percent
+          description: More than two percent of non-aborted assistant runs have failed for ten minutes.
+
+      - alert: AssistantQueueSaturated
+        expr: ollama_queue_depth > 20
+        for: 5m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Assistant Ollama queue is saturated
+          description: More than twenty LLM requests have been waiting for five minutes.
+
+      - alert: AssistantNegativeFeedbackHigh
+        expr: (sum(increase(assistant_feedback_total{rating="down"}[7d])) / clamp_min(sum(increase(assistant_feedback_total[7d])), 1) > 0.25) and sum(increase(assistant_feedback_total[7d])) >= 10
+        for: 1h
+        labels:
+          severity: ticket
+        annotations:
+          summary: Negative assistant feedback exceeds twenty-five percent
+          description: More than twenty-five percent of at least ten feedback ratings were negative over the last seven days.
+
+      - alert: AssistantModerationInputSpike
+        expr: sum(increase(assistant_moderation_blocks_total{stage="input"}[15m])) > clamp_min(3 * avg_over_time((sum(increase(assistant_moderation_blocks_total{stage="input"}[15m])))[7d:15m]), 3)
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Input moderation blocks exceed the weekly baseline
+          description: Blocked inputs are more than three times the rolling weekly baseline for fifteen minutes.

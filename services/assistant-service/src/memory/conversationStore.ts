@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
 import type { Redis } from 'ioredis';
-import type { ChatTurn } from '../agent/types.ts';
+import type { ChatTurn, FinishReason } from '../agent/types.ts';
 import { redactPII } from '../guardrails/pii.ts';
 import { estimateTokens, TOKEN_BUDGET } from './budget.ts';
 
@@ -20,7 +20,7 @@ export interface AssistantTurnRecord {
   messageId: string;
   answer: string;
   intent: string | null;
-  finishReason: string;
+  finishReason: FinishReason;
   toolCalls: { name: string; args: unknown; ok: boolean; durationMs: number }[];
   citations: unknown[];
   cards: unknown[];
@@ -29,6 +29,7 @@ export interface AssistantTurnRecord {
   latencyMs: number;
   tokensIn: number;
   tokensOut: number;
+  traceId?: string | null;
 }
 
 /** Short-term memory: recent turns per conversation (Redis, 24 h TTL); Postgres is the source of truth. */
@@ -80,6 +81,10 @@ export class ConversationStore {
     this.#maxTurns = opts.maxTurns ?? 20;
   }
 
+  async invalidate(conversationId: string): Promise<void> {
+    await this.#cache.delete(conversationId);
+  }
+
   /** Loads (or starts) a conversation for this user; someone else's id is reported as not found. */
   async open(userId: string, conversationId?: string): Promise<ConversationContext> {
     if (!conversationId) return { conversationId: randomUUID(), isNew: true, summary: '', turns: [] };
@@ -97,8 +102,8 @@ export class ConversationStore {
 
   async #recentTurns(conversationId: string, after: number): Promise<ChatTurn[]> {
     const { rows } = await this.#pool.query<ChatTurn>(
-      `SELECT role, content FROM (
-         SELECT role, content, seq FROM assistant_messages WHERE conversation_id = $1 AND seq > $2 ORDER BY seq DESC LIMIT $3
+      `SELECT role, content, finish_reason AS "finishReason" FROM (
+         SELECT role, content, finish_reason, seq FROM assistant_messages WHERE conversation_id = $1 AND seq > $2 ORDER BY seq DESC LIMIT $3
        ) t ORDER BY seq`,
       [conversationId, after, this.#maxTurns],
     );
@@ -126,17 +131,14 @@ export class ConversationStore {
         ...call,
         args: JSON.parse(redactPII(JSON.stringify(call.args)).text) as unknown,
       }));
-      await client.query('INSERT INTO assistant_messages (id, conversation_id, seq, role, content) VALUES ($1, $2, $3, $4, $5)', [
-        userMessageId,
-        ctx.conversationId,
-        seq + 1,
-        'user',
-        userText,
-      ]);
+      await client.query(
+        'INSERT INTO assistant_messages (id, conversation_id, seq, role, content, models, prompt_version) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+        [userMessageId, ctx.conversationId, seq + 1, 'user', userText, a.models, a.promptVersion],
+      );
       await client.query(
         `INSERT INTO assistant_messages (id, conversation_id, seq, role, content, intent, finish_reason, tool_calls, citations, cards,
-           models, prompt_version, latency_ms, tokens_in, tokens_out)
-         VALUES ($1, $2, $3, 'assistant', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+           models, prompt_version, latency_ms, tokens_in, tokens_out, trace_id)
+         VALUES ($1, $2, $3, 'assistant', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
         [
           a.messageId,
           ctx.conversationId,
@@ -152,6 +154,7 @@ export class ConversationStore {
           a.latencyMs,
           a.tokensIn,
           a.tokensOut,
+          a.traceId ?? null,
         ],
       );
       for (const [callIndex, call] of toolCalls.entries()) {
@@ -169,7 +172,11 @@ export class ConversationStore {
     } finally {
       client.release();
     }
-    const turns = [...ctx.turns, { role: 'user' as const, content: userText }, { role: 'assistant' as const, content: a.answer }].slice(-this.#maxTurns);
+    const turns = [
+      ...ctx.turns,
+      { role: 'user' as const, content: userText },
+      { role: 'assistant' as const, content: a.answer, finishReason: a.finishReason },
+    ].slice(-this.#maxTurns);
     await this.#cache.set(ctx.conversationId, { summary: ctx.summary, turns });
     return { userMessageId };
   }

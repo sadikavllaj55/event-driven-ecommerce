@@ -10,6 +10,7 @@ import {
 } from '../../api/schemas';
 import AssistantCards from './AssistantCards';
 import SafeMarkdown from './SafeMarkdown';
+import { useLocale } from '../../localization/LocaleContext';
 
 interface Citation {
   index: number;
@@ -84,6 +85,7 @@ function FeedbackControls({
   message: ChatMessage;
   onSave: (rating: 'up' | 'down', comment?: string) => Promise<void>;
 }) {
+  const { t } = useLocale();
   const [rating, setRating] = useState<'up' | 'down' | null>(message.feedback ?? null);
   const [comment, setComment] = useState('');
   const [commentOpen, setCommentOpen] = useState(false);
@@ -96,9 +98,9 @@ function FeedbackControls({
       setRating(nextRating);
       setCommentOpen(false);
       setComment('');
-      toast.success('Thanks for your feedback');
+      toast.success(t('Thanks for your feedback'));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not save feedback');
+      toast.error(t(error instanceof Error ? error.message : 'Could not save feedback'));
     } finally {
       setSaving(false);
     }
@@ -107,10 +109,10 @@ function FeedbackControls({
   if (!message.id) return null;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-      <span className="text-gray-500">Was this helpful?</span>
+      <span className="text-gray-500">{t('Was this helpful?')}</span>
       <button
         type="button"
-        aria-label="Helpful"
+        aria-label={t('Helpful')}
         aria-pressed={rating === 'up'}
         disabled={saving}
         onClick={() => void submit('up')}
@@ -120,7 +122,7 @@ function FeedbackControls({
       </button>
       <button
         type="button"
-        aria-label="Not helpful"
+        aria-label={t('Not helpful')}
         aria-pressed={rating === 'down'}
         disabled={saving}
         onClick={() => void submit('down')}
@@ -133,7 +135,7 @@ function FeedbackControls({
         onClick={() => setCommentOpen((open) => !open)}
         className="rounded px-1.5 py-1 text-[var(--market-primary)] underline underline-offset-2"
       >
-        Add comment
+        {t('Add comment')}
       </button>
       {commentOpen && (
         <form
@@ -144,14 +146,14 @@ function FeedbackControls({
           }}
         >
           <label className="sr-only" htmlFor={`feedback-${message.id}`}>
-            Optional feedback comment
+            {t('Optional feedback comment')}
           </label>
           <input
             id={`feedback-${message.id}`}
             value={comment}
             onChange={(event) => setComment(event.target.value)}
             maxLength={500}
-            placeholder="Optional comment (choose 👍 or 👎 first)"
+            placeholder={t('Optional comment (choose 👍 or 👎 first)')}
             className="min-w-0 flex-1 rounded-lg border border-gray-300 px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--market-primary)]"
           />
           <button
@@ -159,7 +161,7 @@ function FeedbackControls({
             disabled={!rating || saving}
             className="rounded-lg bg-[var(--market-primary)] px-3 py-1.5 font-medium text-white disabled:opacity-50"
           >
-            Save
+            {t('Save')}
           </button>
         </form>
       )}
@@ -182,6 +184,7 @@ function MessageView({
   onRegenerate: () => void;
   onQuickReply: (reply: string) => void;
 }) {
+  const { t } = useLocale();
   const isUser = message.role === 'user';
   return (
     <li className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -201,13 +204,13 @@ function MessageView({
             </div>
             {message.handoff && (
               <p className="mt-2 rounded-lg bg-[var(--market-primary-soft)] p-2 text-xs text-[var(--market-ink)]">
-                Support request submitted · Reference {message.handoff.ticketId}
+                {t('Support request submitted · Reference {id}', { id: message.handoff.ticketId })}
               </p>
             )}
             {message.citations.length > 0 && (
               <details className="mt-3 border-t border-gray-200 pt-2">
                 <summary className="cursor-pointer font-medium text-[var(--market-primary)]">
-                  Sources
+                  {t('Sources')}
                 </summary>
                 <ol className="mt-2 list-decimal space-y-2 pl-5 text-xs">
                   {message.citations.map((citation) => {
@@ -261,7 +264,7 @@ function MessageView({
                 onClick={onRegenerate}
                 className="mt-2 rounded px-1.5 py-1 text-xs text-[var(--market-primary)] underline underline-offset-2"
               >
-                Regenerate
+                {t('Regenerate')}
               </button>
             )}
           </>
@@ -279,6 +282,7 @@ export default function AssistantChatPanel({
   contextProductName,
   focusOnVisible = false,
 }: Props) {
+  const { t } = useLocale();
   const [conversationId, setConversationId] = useState<string | null>(initialConversationId);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
@@ -289,6 +293,8 @@ export default function AssistantChatPanel({
   const abortRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messageListRef = useRef<HTMLOListElement>(null);
+  const latestAssistantMessage = [...messages].reverse().find((message) => message.role === 'assistant');
+  const waitingForSupport = latestAssistantMessage?.finishReason === 'handoff';
 
   useEffect(() => {
     if (focusOnVisible) inputRef.current?.focus();
@@ -310,14 +316,47 @@ export default function AssistantChatPanel({
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
-        const message = error instanceof Error ? error.message : 'Could not load conversation';
+        const message = t(error instanceof Error ? error.message : 'Could not load conversation');
         setErrorMessage(message);
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoadingHistory(false);
       });
     return () => controller.abort();
-  }, [initialConversationId, onConversationChange]);
+  }, [initialConversationId, onConversationChange, t]);
+
+  useEffect(() => {
+    if (!conversationId || !waitingForSupport || isStreaming) return;
+    const controller = new AbortController();
+    let refreshing = false;
+    const refresh = async () => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const conversation = await assistantApi.getConversation(conversationId, controller.signal);
+        setMessages((current) => {
+          const handoffs = new Map(
+            current.flatMap((message) => message.id && message.handoff ? [[message.id, message.handoff] as const] : []),
+          );
+          return fromHistory(conversation).map((message) => ({
+            ...message,
+            ...(message.id && handoffs.has(message.id) ? { handoff: handoffs.get(message.id) } : {}),
+          }));
+        });
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setErrorMessage(t(error instanceof Error ? error.message : 'Could not refresh support replies'));
+        }
+      } finally {
+        refreshing = false;
+      }
+    };
+    const timer = window.setInterval(() => void refresh(), 10_000);
+    return () => {
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [conversationId, isStreaming, t, waitingForSupport]);
 
   useEffect(() => {
     const list = messageListRef.current;
@@ -350,7 +389,7 @@ export default function AssistantChatPanel({
       case 'tool_call':
         setStreamStatus(
           event.data.status === 'started'
-            ? `Working on ${event.data.name.replaceAll('_', ' ')}…`
+            ? t('Working on {tool}…', { tool: t(event.data.name.replaceAll('_', ' ')) })
             : '',
         );
         break;
@@ -452,7 +491,7 @@ export default function AssistantChatPanel({
       if (!completed && !controller.signal.aborted) {
         updateMessage(assistantKey, (message) => ({
           ...message,
-          content: message.content || 'The assistant stream ended before a complete response.',
+          content: message.content || t('The assistant stream ended before a complete response.'),
         }));
       }
       if (completed) onActivity?.();
@@ -463,7 +502,7 @@ export default function AssistantChatPanel({
           finishReason: 'aborted',
         }));
       } else {
-        const message = error instanceof Error ? error.message : 'Could not send your message';
+        const message = t(error instanceof Error ? error.message : 'Could not send your message');
         updateMessage(assistantKey, (current) => ({
           ...current,
           content: current.content || message,
@@ -510,16 +549,16 @@ export default function AssistantChatPanel({
 
   const suggestions = contextProductName
     ? [
-        `Is ${contextProductName} true to size?`,
-        `Tell me about ${contextProductName}`,
-        ...defaultSuggestions.slice(0, 1),
+        t('Is {product} true to size?', { product: contextProductName }),
+        t('Tell me about {product}', { product: contextProductName }),
+        t(defaultSuggestions[0]),
       ]
-    : defaultSuggestions;
+    : defaultSuggestions.map((suggestion) => t(suggestion));
   const lastAssistantKey = [...messages].reverse().find((message) => message.role === 'assistant')?.key;
 
   return (
     <section
-      aria-label="Assistant chat"
+      aria-label={t('Assistant chat')}
       className={`flex min-h-0 flex-col overflow-hidden bg-white ${
         compact
           ? 'h-full rounded-2xl border border-[var(--market-border)] shadow-2xl'
@@ -528,22 +567,22 @@ export default function AssistantChatPanel({
     >
       <header className="flex items-center justify-between border-b border-[var(--market-border)] px-4 py-3">
         <div>
-          <h2 className="font-semibold text-[var(--market-ink)]">Marketplace assistant</h2>
-          <p className="text-xs text-gray-500">Answers in your language · your chat is private</p>
+          <h2 className="font-semibold text-[var(--market-ink)]">{t('Marketplace assistant')}</h2>
+          <p className="text-xs text-gray-500">{t('Answers in your language · your chat is private')}</p>
         </div>
       </header>
 
       <ol
         ref={messageListRef}
         role="log"
-        aria-label="Conversation messages"
+        aria-label={t('Conversation messages')}
         aria-live="polite"
         aria-relevant="additions text"
         className="flex-1 space-y-4 overflow-y-auto p-4"
       >
         {loadingHistory && (
           <li role="status" className="text-sm text-gray-500">
-            Loading conversation…
+            {t('Loading conversation…')}
           </li>
         )}
         {!loadingHistory && messages.length === 0 && (
@@ -552,8 +591,8 @@ export default function AssistantChatPanel({
               ✦
             </div>
             <div>
-              <h3 className="font-semibold text-[var(--market-ink)]">How can I help?</h3>
-              <p className="mt-1 text-sm text-gray-600">Ask about products, orders, or marketplace policies.</p>
+              <h3 className="font-semibold text-[var(--market-ink)]">{t('How can I help?')}</h3>
+              <p className="mt-1 text-sm text-gray-600">{t('Ask about products, orders, or marketplace policies.')}</p>
             </div>
             <div className="flex flex-wrap justify-center gap-2">
               {suggestions.map((suggestion) => (
@@ -600,7 +639,7 @@ export default function AssistantChatPanel({
 
       <form onSubmit={submitForm} className="border-t border-[var(--market-border)] p-3">
         <label htmlFor="assistant-message" className="sr-only">
-          Message the assistant
+          {t('Message the assistant')}
         </label>
         <div className="flex items-end gap-2">
           <textarea
@@ -610,7 +649,7 @@ export default function AssistantChatPanel({
             onChange={(event) => setInput(event.target.value)}
             maxLength={2000}
             rows={2}
-            placeholder="Ask a question…"
+            placeholder={t('Ask a question…')}
             disabled={loadingHistory}
             className="max-h-36 min-h-11 flex-1 resize-y rounded-xl border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:border-[var(--market-primary)] focus:ring-2 focus:ring-[var(--market-primary)]/20 disabled:bg-gray-100"
           />
@@ -620,7 +659,7 @@ export default function AssistantChatPanel({
               onClick={stopGeneration}
               className="min-h-11 rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--market-primary)]"
             >
-              Stop
+              {t('Stop')}
             </button>
           ) : (
             <button
@@ -628,19 +667,19 @@ export default function AssistantChatPanel({
               disabled={!input.trim() || loadingHistory}
               className="min-h-11 rounded-xl bg-[var(--market-primary)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--market-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--market-primary)]"
             >
-              Send
+              {t('Send')}
             </button>
           )}
         </div>
         <div className="mt-2 flex items-center justify-between gap-3 text-xs text-gray-500">
-          <span>Assistant responses can be inaccurate. Verify important details.</span>
+          <span>{t('Assistant responses can be inaccurate. Verify important details.')}</span>
           <button
             type="button"
             disabled={isStreaming}
-            onClick={() => void sendMessage('I would like to speak with a human support agent.')}
+            onClick={() => void sendMessage(t('I would like to speak with a human support agent.'))}
             className="shrink-0 rounded px-1 py-1 text-[var(--market-primary)] underline underline-offset-2 disabled:opacity-50"
           >
-            Talk to a human
+            {t('Talk to a human')}
           </button>
         </div>
       </form>

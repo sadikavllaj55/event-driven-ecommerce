@@ -5,6 +5,7 @@ import FavoriteButton from '../components/FavoriteButton';
 import ProductPrice from '../components/ProductPrice';
 import { ROUTES } from '../constants/routes';
 import type { Product, Profile } from '../types';
+import { useLocale } from '../localization/LocaleContext';
 
 interface Props {
   product: Product;
@@ -19,17 +20,18 @@ export default function ProductPurchasePanel({
   isAddingToCart,
   onAddToCart,
 }: Props) {
+  const { t } = useLocale();
   const isOutOfStock = product.stock < 1;
   const sellerName = sellerProfile?.username
     ? `@${sellerProfile.username}`
-    : sellerProfile?.name || 'Marketplace seller';
+    : sellerProfile?.name || t('Marketplace seller');
   const attributes = (
     [
-      ['Brand', product.brand],
-      ['Size', product.size],
-      ['Color', product.color],
-      ['Material', product.material],
-      ['Model', product.model_code],
+      [t('Brand'), product.brand],
+      [t('Size'), product.size],
+      [t('Color'), product.color],
+      [t('Material'), product.material],
+      [t('Model'), product.model_code],
     ] satisfies [string, string][]
   ).filter(([, value]) => Boolean(value));
 
@@ -38,7 +40,7 @@ export default function ProductPurchasePanel({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--market-primary)]">
-            Pre-loved · {product.gender}
+            {t('Pre-loved')} · {t(product.gender)}
           </p>
           <h1 className="break-words text-3xl font-semibold leading-tight text-[var(--market-ink)] sm:text-4xl">
             {product.name}
@@ -58,7 +60,7 @@ export default function ProductPurchasePanel({
         <span
           className={`text-sm font-medium ${isOutOfStock ? 'text-gray-500' : 'text-[var(--market-primary)]'}`}
         >
-          {isOutOfStock ? 'Out of stock' : `${product.stock} available`}
+          {isOutOfStock ? t('Out of stock') : t('{count} available', { count: product.stock })}
         </span>
       </div>
 
@@ -73,7 +75,7 @@ export default function ProductPurchasePanel({
       {product.description && (
         <section className="py-6">
           <h2 className="mb-2 text-sm font-semibold text-[var(--market-ink)]">
-            About this item
+            {t('About this item')}
           </h2>
           <p className="whitespace-pre-line text-sm leading-6 text-gray-600">
             {product.description}
@@ -107,19 +109,20 @@ export default function ProductPurchasePanel({
         className="mt-6 h-12 w-full rounded-lg bg-[var(--market-primary)] px-5 text-sm font-semibold text-white shadow-sm transition duration-150 hover:bg-[var(--market-primary-hover)] hover:shadow-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--market-primary)]/20 active:scale-[.99] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none motion-reduce:transition-none"
       >
         {isOutOfStock
-          ? 'Out of stock'
+          ? t('Out of stock')
           : isAddingToCart
-            ? 'Adding to cart…'
-            : 'Add to cart'}
+            ? t('Adding to cart…')
+            : t('Add to cart')}
       </button>
     </section>
   );
 }
 
 function Attribute({ label, value }: { label: string; value: string }) {
+  const { t } = useLocale();
   return (
     <div className="min-w-0">
-      <dt className="text-xs font-medium text-gray-500">{label}</dt>
+      <dt className="text-xs font-medium text-gray-500">{t(label)}</dt>
       <dd className="mt-1 truncate text-sm font-medium capitalize text-gray-800">
         {value}
       </dd>

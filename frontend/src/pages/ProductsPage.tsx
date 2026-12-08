@@ -17,6 +17,7 @@ import CatalogueResults from '../components/CatalogueResults';
 import ProductFilters, {
   type ProductFilterValues,
 } from '../components/ProductFilters';
+import { useLocale } from '../localization/LocaleContext';
 
 type ProductSort = 'newest' | 'cheapest' | 'most_expensive';
 const productSortOptions: ProductSort[] = ['newest', 'cheapest', 'most_expensive'];
@@ -26,6 +27,7 @@ type ProductResults = Omit<PagedProducts, 'products'> & {
 };
 
 export default function ProductsPage() {
+  const { t } = useLocale();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [searchMode, setSearchMode] = useState<SearchMode>('Catalogue');
@@ -94,14 +96,14 @@ export default function ProductsPage() {
     <div className="mx-auto max-w-6xl">
       <Hero department={department} />
       {!searchingMembers && (
-        <section aria-label="Shop by department" className="mb-7">
+        <section aria-label={t('Shop by department')} className="mb-7">
           <div className="mb-3 flex items-end justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--market-primary)]">
-                Start exploring
+                {t('Start exploring')}
               </p>
               <h2 className="mt-1 text-lg font-semibold tracking-tight text-[var(--market-ink)]">
-                Shop by department
+                {t('Shop by department')}
               </h2>
             </div>
           </div>
@@ -118,7 +120,7 @@ export default function ProductsPage() {
       <section className="mb-9 rounded-2xl border border-[var(--market-border)] bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3">
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[var(--market-primary)]">
-            Your next favorite is out there
+            {t('Your next favorite is out there')}
           </p>
         </div>
         <BrowseSearchBar
@@ -136,7 +138,7 @@ export default function ProductsPage() {
         {!searchingMembers && (
           <div className="mt-4 border-t border-[var(--market-border)] pt-4">
             <p className="mb-3 text-xs font-medium text-gray-500">
-              Explore categories
+              {t('Explore categories')}
             </p>
             <CategoryNav
               selected={category}
@@ -164,19 +166,24 @@ export default function ProductsPage() {
       <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
         <div>
           <p className="mb-1 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--market-primary)]">
-            {searchingMembers ? 'Community' : 'Thoughtfully re-loved'}
+            {searchingMembers ? t('Community') : t('Thoughtfully re-loved')}
           </p>
           <h2 className="text-2xl font-semibold tracking-tight text-[var(--market-ink)] sm:text-3xl">
         {debouncedSearch
-          ? `Results for "${debouncedSearch}"`
+          ? t('Results for "{query}"', { query: debouncedSearch })
           : searchingMembers
-            ? 'Members'
-            : 'Browse items'}
+            ? t('Members')
+            : t('Browse items')}
           </h2>
         </div>
         {!searchingMembers && data?.total !== undefined && (
           <p className="pb-1 text-sm text-gray-500">
-            {data.total} {data.total === 1 ? 'piece' : 'pieces'} to discover
+            {t(
+              data.total === 1
+                ? '{count} piece to discover'
+                : '{count} pieces to discover',
+              { count: data.total },
+            )}
           </p>
         )}
       </div>
@@ -193,9 +200,9 @@ export default function ProductsPage() {
         <>
           <div className="mb-4 flex justify-end">
             <label className="flex items-center gap-2 text-sm text-gray-600">
-              <span>Sort by</span>
+              <span>{t('Sort by')}</span>
               <select
-                aria-label="Sort products"
+                aria-label={t('Sort products')}
                 value={sort}
                 onChange={(event) => {
                   const nextSort = productSortOptions.find(
@@ -208,9 +215,9 @@ export default function ProductsPage() {
                 }}
                 className="min-h-10 rounded-xl border border-[var(--market-border)] bg-white px-3 text-sm font-medium text-[var(--market-ink)] focus:outline-none focus:ring-4 focus:ring-[var(--market-primary)]/10"
               >
-                <option value="newest">Newest</option>
-                <option value="cheapest">Cheapest</option>
-                <option value="most_expensive">Most expensive</option>
+                <option value="newest">{t('Newest')}</option>
+                <option value="cheapest">{t('Cheapest')}</option>
+                <option value="most_expensive">{t('Most expensive')}</option>
               </select>
             </label>
           </div>

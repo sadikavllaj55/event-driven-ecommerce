@@ -3,7 +3,13 @@ import assert from 'node:assert/strict';
 import { ModelRouter, LlmError } from '../src/llm/router.ts';
 import { logger } from './helpers/fakes.ts';
 
-type Behavior = { status?: number; chunks?: string[]; stallMs?: number; capabilities?: string[] };
+type Behavior = {
+  status?: number;
+  chunks?: string[];
+  stallMs?: number;
+  disconnectAfterChunks?: boolean;
+  capabilities?: string[];
+};
 
 /** Fake Ollama HTTP API: /api/show and streaming /api/chat (NDJSON), per model behavior. */
 function fakeOllama(behaviors: Record<string, Behavior>) {
@@ -23,6 +29,12 @@ function fakeOllama(behaviors: Record<string, Behavior>) {
       async start(controller) {
         const enc = new TextEncoder();
         for (const c of b.chunks ?? []) controller.enqueue(enc.encode(JSON.stringify({ message: { role: 'assistant', content: c }, done: false }) + '\n'));
+        if (b.disconnectAfterChunks) {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+          const cause = Object.assign(new Error('connection reset'), { code: 'ECONNRESET' });
+          controller.error(new TypeError('Ollama stream disconnected', { cause }));
+          return;
+        }
         if (b.stallMs) {
           await new Promise<void>((resolve) => {
             const timer = setTimeout(resolve, b.stallMs);
@@ -78,6 +90,52 @@ test('falls back to the next model on overload, missing model, or first-token ti
   assert.equal(result.model, 'good');
   assert.equal(result.fallbackUsed, true);
   assert.deepEqual(requests.map((r) => r.model), ['busy', 'slow', 'good']);
+});
+
+test('gracefully rejects an Ollama disconnect mid-stream and accepts a fresh retry', async () => {
+  const primary: Behavior = { chunks: ['partial'], disconnectAfterChunks: true };
+  const { fetchImpl, requests } = fakeOllama({
+    primary,
+    fallback: { chunks: ['fallback answer'] },
+  });
+  const router = new ModelRouter({
+    host: 'http://ollama',
+    roles: roles(['primary', 'fallback']),
+    logger,
+    fetch: fetchImpl,
+  });
+  const partialTokens: string[] = [];
+
+  await assert.rejects(
+    router.chat({
+      role: 'agent',
+      task: 'generate',
+      messages: [],
+      onToken: (token) => partialTokens.push(token),
+    }),
+    (err: unknown) => {
+      assert.ok(err instanceof LlmError);
+      assert.equal(err.model, 'primary');
+      assert.equal(err.retryable, true);
+      return true;
+    },
+  );
+  assert.deepEqual(partialTokens, ['partial']);
+  assert.deepEqual(requests.map((request) => request.model), ['primary']);
+
+  primary.disconnectAfterChunks = false;
+  primary.chunks = ['recovered answer'];
+  const retryTokens: string[] = [];
+  const retry = await router.chat({
+    role: 'agent',
+    task: 'generate',
+    messages: [],
+    onToken: (token) => retryTokens.push(token),
+  });
+
+  assert.equal(retry.content, 'recovered answer');
+  assert.deepEqual(retryTokens, ['recovered answer']);
+  assert.deepEqual(requests.map((request) => request.model), ['primary', 'primary']);
 });
 
 test('does not fall back once tokens were streamed to the client', async () => {

@@ -11,6 +11,18 @@ export const queryKeys = {
   adminUsers: (userId?: string) => ['private', userId, 'admin-users'] as const,
   adminSettings: (userId?: string) =>
     ['private', userId, 'admin-settings'] as const,
+  adminSupportTickets: (userId?: string, status?: string) =>
+    ['private', userId, 'admin-support-tickets', status] as const,
+  adminSupportTicket: (userId?: string, id?: string) =>
+    ['private', userId, 'admin-support-ticket', id] as const,
+  adminAssistantAnalytics: (userId?: string, days?: number) =>
+    ['private', userId, 'admin-assistant-analytics', days] as const,
+  adminPromptVariants: (userId?: string) =>
+    ['private', userId, 'admin-prompt-variants'] as const,
+  adminKnowledgeDocuments: (userId?: string) =>
+    ['private', userId, 'admin-knowledge-documents'] as const,
+  adminKnowledgeDocument: (userId?: string, slug?: string) =>
+    ['private', userId, 'admin-knowledge-document', slug] as const,
   products: ['products'] as const,
   product: (id?: string) => ['product', id] as const,
   allProducts: ['product'] as const,

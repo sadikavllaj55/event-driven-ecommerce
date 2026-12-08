@@ -85,7 +85,7 @@ export class EventConsumer {
     try {
       event = JSON.parse(msg.content.toString('utf8'));
     } catch {
-      return this.#deadLetter(ch, msg, routingKey, attempt, 'invalid JSON');
+      return this.#deadLetter(ch, msg, routingKey, attempt, 'invalid JSON', 'SyntaxError');
     }
     const eventKey = (msg.properties.messageId as string | undefined) || createHash('sha256').update(routingKey).update(msg.content).digest('hex');
 
@@ -112,13 +112,20 @@ export class EventConsumer {
 
   async #retry(ch: Pick<ConfirmChannel, 'ack' | 'nack' | 'publish'>, msg: ConsumeMessage, routingKey: string, attempt: number, err: Error): Promise<void> {
     const delays = this.#o.retryDelaysMs;
-    if (attempt >= delays.length) return this.#deadLetter(ch, msg, routingKey, attempt, err.message);
-    this.#o.logger.warn({ routingKey, attempt: attempt + 1, delayMs: delays[attempt], err: err.message }, 'event failed, scheduling retry');
+    if (attempt >= delays.length) return this.#deadLetter(ch, msg, routingKey, attempt, err.message, err.name);
+    this.#o.logger.warn({ routingKey, attempt: attempt + 1, delayMs: delays[attempt], errType: err.name }, 'event failed, scheduling retry');
     await this.#republish(ch, msg, '', `${this.#o.queue}.retry.${delays[attempt]}`, { [ATTEMPT]: attempt + 1, [ORIGINAL_KEY]: routingKey, 'x-last-error': err.message.slice(0, 500) });
   }
 
-  async #deadLetter(ch: Pick<ConfirmChannel, 'ack' | 'nack' | 'publish'>, msg: ConsumeMessage, routingKey: string, attempt: number, reason: string): Promise<void> {
-    this.#o.logger.error({ routingKey, attempt, reason }, 'event dead-lettered');
+  async #deadLetter(
+    ch: Pick<ConfirmChannel, 'ack' | 'nack' | 'publish'>,
+    msg: ConsumeMessage,
+    routingKey: string,
+    attempt: number,
+    reason: string,
+    errType: string,
+  ): Promise<void> {
+    this.#o.logger.error({ routingKey, attempt, errType }, 'event dead-lettered');
     await this.#republish(ch, msg, `${this.#o.queue}.dlx`, this.#o.queue, { [ATTEMPT]: attempt, [ORIGINAL_KEY]: routingKey, 'x-dead-letter-reason': reason.slice(0, 500) });
   }
 
