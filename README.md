@@ -38,6 +38,7 @@ flowchart TD
     Gateway --> Product[Product Service<br/>Go]
     Gateway --> Cart[Cart Service<br/>Go + Redis]
     Gateway --> Order[Order Service<br/>Go]
+    Gateway -->|/assistant| Assistant[Assistant Service<br/>TypeScript :8086]
 
     Product --> PG[(PostgreSQL)]
     Product --> ES[(Elasticsearch)]
@@ -56,6 +57,16 @@ flowchart TD
     RMQ -->|payment.failed| Inventory
     RMQ --> Notification[Notification Service<br/>TypeScript]
 
+    Assistant -->|marketplace tools| Product
+    Assistant --> Order
+    Assistant --> Cart
+    Assistant --> User
+    Assistant -->|chat history + pgvector| PG
+    Assistant --> Redis
+    Assistant -->|local LLM + embeddings| Ollama[Ollama]
+    RMQ -->|product / order events| Assistant
+    Assistant -->|assistant.handoff.requested| RMQ
+
     User -->|user.registered| RMQ
     RMQ -->|user.registered| Notification
 
@@ -73,6 +84,7 @@ flowchart TD
 | -------------------- | ---------- | ---- | ------------------------------------------------------------------------------------ |
 | Frontend             | React/TS   | 5173 | Buyer UI (browse, search, cart, checkout, favorites, orders, auth)                   |
 | API Gateway          | TypeScript | 8080 | Entry point, JWT auth, RBAC, rate limiting, routing, API composition                 |
+| Assistant Service    | TypeScript | 8086 | Local-LLM chat, RAG, semantic product search, and support handoff                    |
 | User Service         | Go         | 8082 | Registration, login, roles, email verification, **2FA (TOTP)**, admin user mgmt      |
 | Product Service      | Go         | 8083 | Listings, attributes, images, categories, search, favorites, status, settings, stats |
 | Cart Service         | Go         | 8084 | Shopping cart (Redis), price-safe checkout                                           |
@@ -89,11 +101,12 @@ The five core Go services (User, Product, Cart, Order, Inventory) follow a **cle
 
 | Technology        | Purpose                                                                           |
 | ----------------- | --------------------------------------------------------------------------------- |
-| **PostgreSQL**    | Relational data (users, products, orders, categories, favorites, settings, stock) |
-| **Redis**         | Shopping carts (7-day TTL)                                                        |
+| **PostgreSQL**    | Relational data, assistant conversation history, and pgvector knowledge/product embeddings |
+| **Redis**         | Shopping carts (7-day TTL) and assistant caches                                   |
 | **RabbitMQ**      | Event messaging (topic exchange, DLQ)                                             |
 | **Elasticsearch** | Full-text product search (typo-tolerant, filtered)                                |
 | **MinIO**         | S3-compatible object storage (product images)                                     |
+| **Ollama**        | Local LLM and embedding-model runtime for the optional Assistant Service         |
 
 ---
 
@@ -272,7 +285,59 @@ A single topic exchange (`orders`) routes all events. Failed messages route to a
 docker compose up --build
 ```
 
-Starts the core backend services + PostgreSQL, RabbitMQ, Redis, Elasticsearch, MinIO, and dev-tool GUIs. Tables auto-create on first run. AI services are optional; see the [Assistant Service setup](./services/assistant-service/README.md#run) for the `ai` and `ai-gpu` Compose profiles.
+Starts the core backend services + PostgreSQL, RabbitMQ, Redis, Elasticsearch, MinIO, and dev-tool GUIs. Tables auto-create on first run. AI services are optional; see [Optional AI assistant](#optional-ai-assistant) for setup.
+
+### Optional AI assistant
+
+The Assistant Service uses local Ollama models and is not started by the core
+Compose command. The default 8B model portfolio was benchmarked on a 16 GB
+machine; use `qwen3:14b` only with at least 32 GB RAM or a 24 GB GPU.
+
+On macOS with native Ollama, the repository setup script installs/configures
+Ollama, pulls the pinned required models, builds the custom assistant model, and
+warms it:
+
+```bash
+scripts/ollama/setup-macos.sh
+```
+
+For manual native Ollama setup, the required models and custom model are:
+
+```bash
+ollama pull qwen3:8b
+ollama pull qwen3:1.7b
+ollama pull bge-m3
+ollama pull llama-guard3:1b
+ollama create marketplace-assistant -f services/assistant-service/ollama/Modelfile
+```
+
+Manual pulls do not verify the repository's model digest pins; prefer the
+setup script for a reproducible installation. Model names and pins are in
+[`models.env`](./services/assistant-service/ollama/models.env) and
+[`models.lock`](./services/assistant-service/ollama/models.lock).
+
+For containerized Ollama, copy `.env.langfuse.example` to `.env.langfuse` and
+fill its required secrets, then start the CPU profile:
+
+```bash
+docker compose --env-file .env.langfuse --profile ai up -d --build
+```
+
+On a Linux host with NVIDIA GPUs, select the GPU profile and its internal
+Ollama URL:
+
+```bash
+ASSISTANT_OLLAMA_URL=http://ollama:11434 \
+docker compose --env-file .env.langfuse --profile ai-gpu up -d --build
+```
+
+Compose wires `DATABASE_URL`, `REDIS_URL`, and `RABBITMQ_URL` for the
+Assistant Service. To use native host Ollama with Docker, set
+`ASSISTANT_OLLAMA_URL=http://host.docker.internal:11434`. For standalone
+service configuration and operations, see the
+[Assistant Service README](./services/assistant-service/README.md) and
+[runbook](./docs/assistant-runbook.md), plus the
+[vector-store backup and migration guide](./docs/assistant-vector-store.md).
 
 ### Run the frontend
 

@@ -13,13 +13,18 @@ import { useLocale } from '../../localization/LocaleContext';
 // Unknown keys still render (as plain text inputs) — new settings need no UI change.
 const SETTING_META: Record<
   string,
-  { label: string; description: string; type: 'number' | 'text'; min?: number }
+  { label: string; description: string; type: 'number' | 'text' | 'boolean'; min?: number }
 > = {
   max_images_per_product: {
     label: 'Max images per product',
     description: 'How many photos a seller can upload per listing.',
     type: 'number',
     min: 1,
+  },
+  assistant_prompt_rollout_enabled: {
+    label: 'Assistant prompt rollout',
+    description: 'Enable configured prompt traffic splits; when off, everyone gets the baseline prompt.',
+    type: 'boolean',
   },
 };
 
@@ -74,6 +79,7 @@ function SettingRow({ setting }: { setting: Setting }) {
   const meta = SETTING_META[setting.key];
   const [value, setValue] = useState(setting.value);
   const isDirty = value !== setting.value;
+  const isBoolean = meta?.type === 'boolean';
 
   const save = useMutation({
     mutationFn: () => adminApi.updateSetting(setting.key, value),
@@ -114,11 +120,13 @@ function SettingRow({ setting }: { setting: Setting }) {
 
       <div className="flex items-center justify-end gap-2">
         <input
-          type={meta?.type ?? 'text'}
+          type={isBoolean ? 'checkbox' : meta?.type ?? 'text'}
           min={meta?.min}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          className="w-24 px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-teal-500"
+          value={isBoolean ? undefined : value}
+          checked={isBoolean ? value === 'true' : undefined}
+          aria-label={t(meta?.label ?? setting.key)}
+          onChange={(e) => setValue(isBoolean ? String(e.target.checked) : e.target.value)}
+          className={isBoolean ? 'h-5 w-5 accent-teal-600' : 'w-24 px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-teal-500'}
         />
         <button
           type="submit"

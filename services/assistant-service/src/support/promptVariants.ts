@@ -20,13 +20,27 @@ export interface SelectedPrompt {
   instructions: string;
 }
 
+type PromptRolloutFlagReader = () => Promise<boolean>;
+
 export class PromptVariantNotFoundError extends Error {}
 
 export class PromptVariantService {
   readonly #pool: pg.Pool;
+  readonly #rolloutFlagReader: PromptRolloutFlagReader;
+  readonly #rolloutFlagTtlMs: number;
+  #rolloutFlagCache: { enabled: boolean; expiresAt: number } | undefined;
 
-  constructor(pool: pg.Pool) {
+  constructor(pool: pg.Pool, rolloutFlagReader: PromptRolloutFlagReader = async () => false, rolloutFlagTtlMs = 5_000) {
     this.#pool = pool;
+    this.#rolloutFlagReader = rolloutFlagReader;
+    this.#rolloutFlagTtlMs = rolloutFlagTtlMs;
+  }
+
+  async #isRolloutEnabled(): Promise<boolean> {
+    if (this.#rolloutFlagCache && this.#rolloutFlagCache.expiresAt > Date.now()) return this.#rolloutFlagCache.enabled;
+    const enabled = await this.#rolloutFlagReader();
+    this.#rolloutFlagCache = { enabled, expiresAt: Date.now() + this.#rolloutFlagTtlMs };
+    return enabled;
   }
 
   async list(): Promise<PromptVariant[]> {
@@ -113,6 +127,8 @@ export class PromptVariantService {
   }
 
   async select(userId: string): Promise<SelectedPrompt> {
+    if (!(await this.#isRolloutEnabled())) return { promptVersion: `baseline@${PROMPT_VERSION}`, instructions: '' };
+
     const { rows } = await this.#pool.query<{ name: string; version: number; instructions: string; traffic_percent: number }>(
       `SELECT name, version, instructions, traffic_percent
        FROM assistant_prompt_variants WHERE traffic_percent > 0

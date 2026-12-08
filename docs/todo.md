@@ -249,13 +249,13 @@ flowchart TD
 
 - [x] Compose profiles: `ai` (CPU Ollama, assistant, indexer, Langfuse) and `ai-gpu` (NVIDIA Ollama), so the core stack can run without AI.
 - [x] Model versioning: verify pinned Ollama model IDs (digest prefixes) during normal pulls/startup, refresh only with `--update`, and record model/prompt versions on both user and assistant messages.
-- [ ] Blue/green prompt or model rollout with feature flags (stored in platform settings).
-- [ ] Backup of the vector store; re-embedding migration plan when the embedding model changes.
-- [ ] Runbook in `docs/assistant-runbook.md` (restart Ollama, re-index KB, rotate models, incident handling).
+- [x] Blue/green prompt rollout: apply the saved weighted prompt split only while `assistant_prompt_rollout_enabled` is true in platform settings; default off and fail closed to baseline.
+- [x] Backup of the vector store; re-embedding migration plan when the embedding model changes. See [assistant-vector-store.md](./assistant-vector-store.md) and [`backup-assistant-vectors.sh`](../scripts/backup-assistant-vectors.sh).
+- [x] Runbook in [assistant-runbook.md](./assistant-runbook.md) (restart Ollama, re-index KB, rotate models, incident handling).
 
 ## Phase 17 — Documentation
 
-- [ ] Update [README.md](../README.md): Assistant Service in the services table and Mermaid diagram, plus setup steps (`ollama pull …`, env vars, hardware: ≥ 16 GB RAM recommended for 14B models).
+- [x] Update [README.md](../README.md): Assistant Service in the services table and Mermaid diagram, setup steps, environment variables, and hardware guidance (16 GB baseline for the default 8B portfolio; ≥ 32 GB RAM or ≥ 24 GB GPU for 14B).
 - [ ] Update [architecture.md](./architecture.md) and [frontend-architecture.md](./frontend-architecture.md) with the agent graph, the RAG pipeline, the event flows, and the SSE protocol.
 - [ ] Document the event schemas for `assistant.*` routing keys.
 

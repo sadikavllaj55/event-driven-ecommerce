@@ -145,7 +145,9 @@ CREATE TABLE IF NOT EXISTS settings (
 
 -- Seed default settings
 INSERT INTO settings (key, value) VALUES
-    ('max_images_per_product', '7')
+    ('max_images_per_product', '7'),
+    ('assistant_prompt_rollout_enabled', 'false')
+ON CONFLICT (key) DO NOTHING;
 
 
 

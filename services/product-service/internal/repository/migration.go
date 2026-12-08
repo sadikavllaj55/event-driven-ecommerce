@@ -31,3 +31,22 @@ END $$;
 `)
 	return err
 }
+
+// EnsureSettingsSchema creates the platform settings store and seeds safe defaults.
+func EnsureSettingsSchema(ctx context.Context, pool *pgxpool.Pool) error {
+	if _, err := pool.Exec(ctx, `
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);`); err != nil {
+		return err
+	}
+
+	_, err := pool.Exec(ctx, `
+INSERT INTO settings (key, value) VALUES
+  ('max_images_per_product', '7'),
+  ('assistant_prompt_rollout_enabled', 'false')
+ON CONFLICT (key) DO NOTHING;`)
+	return err
+}

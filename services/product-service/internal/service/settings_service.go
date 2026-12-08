@@ -44,6 +44,19 @@ func GetIntSetting(ctx context.Context, repo repository.ProductRepository, key s
 	return n
 }
 
+// GetBoolSetting returns a setting as a bool, falling back when it is missing or invalid.
+func GetBoolSetting(ctx context.Context, repo repository.ProductRepository, key string, fallback bool) bool {
+	value, err := repo.GetSetting(ctx, key)
+	if err != nil {
+		return fallback
+	}
+	enabled, err := strconv.ParseBool(value)
+	if err != nil {
+		return fallback
+	}
+	return enabled
+}
+
 // ProductStats returns product counts (for admin dashboard)
 func (s *SettingsService) ProductStats(ctx context.Context) (map[string]int, error) {
 	return s.repo.CountProducts(ctx)
@@ -65,12 +78,14 @@ func (s *SettingsService) SellerStats(ctx context.Context, sellerID string) (map
 	}, nil
 }
 
-// PublicSettings returns only the settings that are safe to expose publicly
-// (a whitelist — admin-only settings never leak).
-func (s *SettingsService) PublicSettings(ctx context.Context) map[string]int {
-	return map[string]int{
+// PublicSettings returns the storefront settings and the public assistant rollout gate.
+func (s *SettingsService) PublicSettings(ctx context.Context) map[string]any {
+	return map[string]any{
 		domain.SettingMaxImagesPerProduct: GetIntSetting(
 			ctx, s.repo, domain.SettingMaxImagesPerProduct, domain.MaxImagesPerProduct,
+		),
+		domain.SettingAssistantPromptRolloutEnabled: GetBoolSetting(
+			ctx, s.repo, domain.SettingAssistantPromptRolloutEnabled, false,
 		),
 	}
 }

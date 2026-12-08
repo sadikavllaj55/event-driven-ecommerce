@@ -27,6 +27,9 @@ func main() {
 	if err := repository.EnsureOriginalPriceSchema(context.Background(), pool); err != nil {
 		log.Fatalf("Failed to migrate product discount pricing: %v", err)
 	}
+	if err := repository.EnsureSettingsSchema(context.Background(), pool); err != nil {
+		log.Fatalf("Failed to migrate platform settings: %v", err)
+	}
 	log.Println("Connected to PostgreSQL")
 
 	// --- Infrastructure: RabbitMQ ---

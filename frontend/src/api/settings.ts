@@ -2,6 +2,7 @@ import { api } from './client';
 
 export interface PublicSettings {
   max_images_per_product: number;
+  assistant_prompt_rollout_enabled: boolean;
 }
 
 export const settingsApi = {

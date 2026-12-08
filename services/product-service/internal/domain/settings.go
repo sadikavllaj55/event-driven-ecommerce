@@ -14,7 +14,8 @@ type Setting struct {
 
 // Known setting keys
 const (
-	SettingMaxImagesPerProduct = "max_images_per_product"
+	SettingMaxImagesPerProduct           = "max_images_per_product"
+	SettingAssistantPromptRolloutEnabled = "assistant_prompt_rollout_enabled"
 )
 
 var ErrSettingNotFound = errors.New("setting not found")

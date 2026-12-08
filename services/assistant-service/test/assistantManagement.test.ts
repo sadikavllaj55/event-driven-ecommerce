@@ -29,7 +29,7 @@ test('prompt assignment is stable per user and follows configured traffic weight
       ],
     }),
   } as unknown as pg.Pool;
-  const service = new PromptVariantService(pool);
+  const service = new PromptVariantService(pool, async () => true);
   const first = await service.select('user-17');
   assert.deepEqual(await service.select('user-17'), first);
 
@@ -37,6 +37,20 @@ test('prompt assignment is stable per user and follows configured traffic weight
     await Promise.all(Array.from({ length: 100 }, (_, i) => service.select(`user-${i}`).then((variant) => variant.promptVersion))),
   );
   assert.deepEqual([...assigned].sort(), ['baseline@v1', 'concise@v1']);
+});
+
+test('disabled prompt rollout forces the baseline and skips variant assignment', async () => {
+  let queries = 0;
+  const pool = {
+    query: async () => {
+      queries += 1;
+      return { rows: [{ name: 'green', version: 1, instructions: 'New prompt.', traffic_percent: 100 }] };
+    },
+  } as unknown as pg.Pool;
+  const service = new PromptVariantService(pool);
+
+  assert.deepEqual(await service.select('user-17'), { promptVersion: 'baseline@v1', instructions: '' });
+  assert.equal(queries, 0);
 });
 
 test('prompt traffic rejects allocations that do not total 100 before opening a transaction', async () => {

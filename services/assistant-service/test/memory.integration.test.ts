@@ -304,7 +304,7 @@ test('assistant analytics aggregates outcomes, feedback, usage, and unanswered q
 });
 
 test('admin prompt experiments persist weights and KB edits re-index, persist, and disable documents', { skip }, async () => {
-  const prompts = new PromptVariantService(pool);
+  const prompts = new PromptVariantService(pool, async () => true);
   const variant = await prompts.create('integration-style', 'Answer in short paragraphs.');
   await prompts.setTraffic([
     { id: variant.id, trafficPercent: 100 },

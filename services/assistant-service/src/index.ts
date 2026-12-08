@@ -71,8 +71,27 @@ rabbit.start();
 
 const ollamaHosts = buildHostPool(config);
 const llmRouter = buildModelRouter(config, logger, ollamaHosts);
+const marketplace = new MarketplaceClient({
+  product: config.PRODUCT_SERVICE_URL,
+  order: config.ORDER_SERVICE_URL,
+  cart: config.CART_SERVICE_URL,
+});
 const kb = buildKnowledgeBase(config, pg, logger, llmRouter, ollamaHosts, new RedisEmbeddingCache(redis));
-const promptVariants = new PromptVariantService(pg);
+const promptVariants = new PromptVariantService(pg, async () => {
+  try {
+    const settings = await marketplace.publicSettings();
+    if (typeof settings.assistant_prompt_rollout_enabled !== 'boolean') {
+      throw new TypeError('assistant_prompt_rollout_enabled must be a boolean');
+    }
+    return settings.assistant_prompt_rollout_enabled;
+  } catch (err) {
+    logger.warn(
+      { errType: err instanceof Error ? err.name : typeof err },
+      'prompt rollout setting unavailable; using the baseline prompt',
+    );
+    return false;
+  }
+});
 const knowledgeManagement = new KnowledgeManagementService({ pool: pg, embedder: kb.embedder, llm: llmRouter, logger });
 
 // Cached answers are invalidated by any prompt or knowledge-base change (namespace = prompt version + KB checksum).
@@ -107,11 +126,6 @@ const onlineEvaluation =
         sampleRate: config.ONLINE_EVAL_SAMPLE_RATE,
       })
     : undefined;
-const marketplace = new MarketplaceClient({
-  product: config.PRODUCT_SERVICE_URL,
-  order: config.ORDER_SERVICE_URL,
-  cart: config.CART_SERVICE_URL,
-});
 const categories = new CategoryCatalog(marketplace);
 const productIndexer = new ProductIndexer({ client: marketplace, categories, pool: pg, embedder: kb.embedder, logger });
 const semanticProducts = new ProductSemanticSearch({ pool: pg, embedder: kb.embedder });

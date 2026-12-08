@@ -157,6 +157,8 @@ See [ADR 0008](../../docs/adr/0008-performance-and-scalability.md).
 
 All variables are validated in [src/config.ts](./src/config.ts). Required: `DATABASE_URL`, `REDIS_URL`, `RABBITMQ_URL`. Model names come from [ollama/models.env](./ollama/models.env). Tracing turns on when `OTEL_EXPORTER_OTLP_ENDPOINT` is set to an OTLP/HTTP base URL (for example `http://localhost:4318`) for both the gateway and assistant service. HTTP/Express, PostgreSQL, and Undici spans are automatically instrumented; agent graph nodes, LLM calls, and tool executions have explicit spans. PostgreSQL reporting omits parameter values.
 
+Prompt variants use weighted traffic allocation in Assistant Management and the `assistant_prompt_rollout_enabled` platform setting as a kill switch. The setting defaults to `false`; enable it from Admin → Settings after saving the desired traffic split. Disabling it sends every user to the baseline prompt. The assistant refreshes the setting within five seconds and fails closed to baseline if the settings service is unavailable.
+
 ### Langfuse (self-hosted)
 
 The `ai` and optional `observability` Compose profiles run Langfuse v4 with isolated PostgreSQL, ClickHouse, MinIO, and Redis volumes. The UI binds to `127.0.0.1:3000` and MinIO to localhost only. This local Compose deployment is for development; use the [official Langfuse deployment guidance](https://langfuse.com/self-hosting/deployment/docker-compose) for production sizing, backups, and security.

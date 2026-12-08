@@ -318,7 +318,7 @@ export function createMarketplaceTools({ client, handoff, categories: categories
       schema: z.object({}),
       async execute(_a, ctx) {
         const s = await client.publicSettings(ctx);
-        return { data: { maxPhotosPerListing: s.max_images_per_product, ...s } };
+        return { data: { maxPhotosPerListing: s.max_images_per_product, max_images_per_product: s.max_images_per_product } };
       },
     }),
 
