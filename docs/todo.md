@@ -123,7 +123,7 @@ flowchart TD
   - `add_to_cart({ productId })`, `toggle_favorite({ productId })`, `create_support_ticket({ summary })`
 - [x] **Authorization**: tools get the user id from the verified JWT (`X-User-Id`) and **never** from model arguments; ownership is checked server-side.
 - [x] Render tool results to the UI as **structured cards** (product cards, order timeline), not only text.
-- [ ] Optional: expose the same tools as an **MCP server** so other AI clients and IDEs can reuse them. (not done yet: MCP clients would need per-user auth first).
+- [x] Optional: expose the read-only marketplace tools as a stateless **MCP server** at `/assistant/mcp`, authenticated with per-user gateway JWTs; writes remain behind app confirmation. See [assistant-service README](../services/assistant-service/README.md#MCP-server).
 - [x] Implemented in [`src/agent/tools/`](../services/assistant-service/src/agent/tools) and [`src/clients/marketplace.ts`](../services/assistant-service/src/clients/marketplace.ts). Write actions go through `POST /assistant/actions/:id/confirm`. Testing against the real models added: code-computed `summary` fields, order prefetch, in-code color/size/material filtering, an unknown-category fallback, and a fixed reply for proposals. See the Phase 4 notes in the [ADR 0003 amendment](./adr/0003-agent-orchestration.md).
 
 ## Phase 5 — Hybrid RAG Knowledge Base
@@ -256,8 +256,8 @@ flowchart TD
 ## Phase 17 — Documentation
 
 - [x] Update [README.md](../README.md): Assistant Service in the services table and Mermaid diagram, setup steps, environment variables, and hardware guidance (16 GB baseline for the default 8B portfolio; ≥ 32 GB RAM or ≥ 24 GB GPU for 14B).
-- [ ] Update [architecture.md](./architecture.md) and [frontend-architecture.md](./frontend-architecture.md) with the agent graph, the RAG pipeline, the event flows, and the SSE protocol.
-- [ ] Document the event schemas for `assistant.*` routing keys.
+- [x] Update [architecture.md](./architecture.md) and [frontend-architecture.md](./frontend-architecture.md) with the agent graph, the RAG pipeline, the event flows, and the SSE protocol.
+- [x] Document the event schemas for `assistant.*` routing keys. See [assistant-event-schemas.md](./assistant-event-schemas.md).
 
 ---
 

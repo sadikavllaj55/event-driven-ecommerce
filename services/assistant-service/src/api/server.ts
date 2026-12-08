@@ -21,6 +21,7 @@ import type { PromptVariantService } from '../support/promptVariants.ts';
 import type { KnowledgeManagementService } from '../rag/knowledgeManagement.ts';
 import type { AssistantMetrics } from '../observability/metrics.ts';
 import type { OnlineEvaluationService } from '../evals/onlineEvaluation.ts';
+import { mcpRouter, type McpRouterDeps } from './routes/mcp.ts';
 
 export interface AppDeps {
   logger: Logger;
@@ -41,6 +42,7 @@ export interface AppDeps {
   conversations?: ConversationRoutesDeps;
   metrics?: AssistantMetrics;
   onlineEvaluation?: Pick<OnlineEvaluationService, 'sample'>;
+  mcp?: McpRouterDeps;
 }
 
 /** Builds the HTTP app from injected dependencies (no I/O here, so it is trivially testable). */
@@ -71,6 +73,7 @@ export function createApp(deps: AppDeps): Express {
   if (deps.supportTickets) app.use(supportTicketsRouter(deps.supportTickets.service, deps.supportTickets.conversations));
   if (deps.analytics) app.use(analyticsRouter(deps.analytics));
   if (deps.assistantManagement) app.use(assistantManagementRouter(deps.assistantManagement.prompts, deps.assistantManagement.knowledge));
+  if (deps.mcp) app.use(mcpRouter(deps.mcp));
 
   app.use(notFound);
   app.use(errorHandler);

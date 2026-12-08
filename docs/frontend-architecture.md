@@ -129,6 +129,56 @@ Private query keys share a `private` prefix and include the authenticated user I
 
 Login and logout cancel and remove cached queries with that prefix. This prevents old-account data from rendering after an account switch. Public product, category, profile, and setting data use separate keys.
 
+## Assistant chat and SSE
+
+The assistant is available as a floating `ChatWidget` and the full-page
+`AssistantPage`; both use `AssistantChatPanel` for conversation UI. Unlike the
+JSON API modules, the chat client uses `fetch` so it can POST an authenticated
+request and consume the response as a stream:
+
+```mermaid
+sequenceDiagram
+    participant UI as AssistantChatPanel
+    participant Client as assistantApi.streamChat
+    participant Gateway as API Gateway
+    participant Service as Assistant Service
+    UI->>Client: message + optional conversationId
+    Client->>Gateway: POST /assistant/chat + Bearer token
+    Gateway->>Service: authenticated request + X-User-ID
+    Service-->>Gateway: text/event-stream
+    Gateway-->>Client: SSE event frames
+    Client->>Client: parse frames and validate payloads with Zod
+    Client-->>UI: typed AssistantStreamEvent values
+    UI->>UI: update message, cards, citations, and status
+    UI-->>Client: AbortController on stop/unmount
+```
+
+The request body is `{ message, conversationId? }`; conversation history is
+loaded and persisted by the server, not sent by the browser. The client
+validates each event with `assistantStreamPayloadSchemas` before exposing it
+to the panel. Frames use `event: <type>` and JSON `data:` lines, separated by a
+blank line. A `: ping` comment is sent every 15 seconds to keep the stream
+alive; the parser ignores comments.
+
+| Event | Frontend behavior |
+|---|---|
+| `meta` | Associates the response with its conversation and message IDs; includes prompt and schema versions. |
+| `status`, `token`, `tool_call` | Shows progress, appends streamed text, and indicates tool activity. |
+| `card`, `citation` | Adds product/order/confirmation cards or validated source citations. |
+| `clarify`, `handoff` | Renders a follow-up question or support handoff state. |
+| `revise` | Clears streamed text, cards, and citations so replacement output can be shown cleanly. |
+| `error` | Displays a typed error and retryability; HTTP errors such as overload can also occur before streaming starts. |
+| `done` | Stores the finish reason and completion metadata, including models, usage, steps, and latency. |
+
+`AbortController` cancels the fetch when the user stops generation or the
+panel unmounts. The server propagates cancellation to in-flight model/tool
+work. The protocol is versioned and defined by
+[ADR 0004](./adr/0004-streaming-protocol.md); parser and panel behavior are
+covered by `frontend/src/api/assistant.test.ts` and
+`frontend/src/components/assistant/AssistantChatPanel.test.tsx`.
+For the backend agent graph, retrieval pipeline, and event flow, see
+[architecture.md](./architecture.md).
+
 ## Route and Access Model
 
 - Public routes include browse, product details, login, verification, informational pages, and public seller shops.

@@ -84,6 +84,9 @@ export const configSchema = z.object({
   ORDER_SERVICE_URL: z.url().default('http://localhost:8081'),
   CART_SERVICE_URL: z.url().default('http://localhost:8084'),
   USER_SERVICE_URL: z.url().default('http://localhost:8082'),
+  MCP_JWT_SECRET: z.preprocess((value) => (typeof value === 'string' && !value.trim() ? undefined : value), z.string().min(1).optional()),
+  MCP_ALLOWED_HOSTS: z.string().default('assistant-service,localhost,127.0.0.1').transform((value) => value.split(',').map((host) => host.trim().toLowerCase()).filter(Boolean)),
+  MCP_ALLOWED_ORIGINS: z.string().default('').transform((value) => value.split(',').map((origin) => origin.trim()).filter(Boolean)),
 
   READY_CHECK_TIMEOUT_MS: duration.default(2_000),
   SHUTDOWN_TIMEOUT_MS: duration.default(10_000),

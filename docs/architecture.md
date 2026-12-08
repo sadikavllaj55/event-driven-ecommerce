@@ -1,6 +1,6 @@
-# Frontend Source Architecture
+# Application Architecture
 
-This document explains the code under `frontend/src`: what each folder is for, how the pieces fit together, and where to start when tracing a feature. For the broader frontend guide and verification details, see [frontend-architecture.md](frontend-architecture.md).
+This document explains the frontend code under `frontend/src` and how it connects to the Assistant Service. For a detailed frontend guide and verification details, see [frontend-architecture.md](frontend-architecture.md).
 
 ## Big Picture
 
@@ -107,6 +107,116 @@ Keeping server state in one query cache avoids copying it into multiple componen
 When someone opens `/cart`, React Router matches the URL in `App.tsx`. The authentication guard sends a guest to login and remembers the requested path. For a signed-in user, `CartPage` calls `useCart`. That hook calls `cartApi.get`, which sends the request through `client.ts`. The gateway returns JSON; `cart.ts` validates it with the cart schema; TanStack Query stores it under that user's cart key; and React renders the resulting cart data.
 
 When checkout succeeds, `useCart` invalidates both the cart and order-history cache entries. `useOrders` then refreshes processing orders every two seconds and stops polling after every order reaches a terminal status.
+
+## Assistant service architecture
+
+The API gateway authenticates assistant requests and forwards them to the
+Assistant Service on port 8086, adding the trusted `X-User-ID`. The service
+loads conversation history from PostgreSQL, runs a typed agent graph, and uses
+local Ollama models. PostgreSQL also holds the pgvector knowledge and product
+indexes; Redis supports caches and pending confirmations.
+
+### Agent graph
+
+```mermaid
+flowchart TD
+    Input[User message] --> GuardIn[guard_in]
+    GuardIn -->|safe first-turn candidate| CacheLookup[semantic cache lookup]
+    GuardIn -->|otherwise| Classify[classify intent and slots]
+    CacheLookup -->|hit| Done[complete response]
+    CacheLookup -->|miss| Classify
+    Classify -->|unsafe or out of scope| Refuse[refuse]
+    Classify -->|human request or complaint| Handoff[handoff]
+    Classify -->|missing required details| Clarify[clarify]
+    Classify -->|chitchat| Generate[generate]
+    Classify -->|KB intent; rewrite if useful| RewriteKB[optional query rewrite]
+    RewriteKB --> Retrieve[retrieve KB context]
+    Classify -->|KB intent; no rewrite needed| Retrieve
+    Classify -->|tool intent; rewrite if useful| RewriteTool[optional query rewrite]
+    RewriteTool --> Generate
+    Classify -->|tool intent; no rewrite needed| Generate
+    Retrieve -->|no sources or tools| Handoff
+    Retrieve --> Generate
+    Generate -->|authorized tool calls, up to 5 rounds| Tools[tool loop]
+    Tools --> Generate
+    Generate -->|stream through inline output guard| Verify[verify grounding]
+    Verify -->|grounded| Done
+    Verify -->|unsupported claim, first attempt| Revise[revise once]
+    Revise --> Generate
+    Verify -->|still unsupported| Handoff
+```
+
+Intent policy controls which tools are available; a turn allows at most five
+tool iterations and three parallel calls by default. Write tools create
+owner-bound, expiring confirmation actions instead of changing marketplace
+state immediately. Input screening, output filtering, and grounding checks
+remain in code-controlled paths around model generation. The graph and its
+transitions are described in [ADR 0003](./adr/0003-agent-orchestration.md).
+
+### Retrieval and indexing
+
+```mermaid
+flowchart LR
+    KB[Knowledge Markdown and admin documents] --> Chunk[Parse, chunk, add context]
+    Chunk --> EmbedKB[bge-m3 embeddings]
+    EmbedKB --> KBStore[(PostgreSQL: kb_chunks + pgvector + full-text)]
+    ProductEvents[Product events and reconciliation] --> ProductIndex[Fetch current product, prepare text]
+    ProductIndex --> EmbedProduct[bge-m3 embeddings]
+    EmbedProduct --> ProductStore[(PostgreSQL: product_embeddings)]
+    Question[User question] --> QueryEmbed[Embed query]
+    QueryEmbed --> VectorSearch[Vector top 20]
+    QueryEmbed --> KeywordSearch[PostgreSQL full-text top 20]
+    KBStore --> VectorSearch
+    KBStore --> KeywordSearch
+    VectorSearch --> Fusion[RRF fusion and relevance gate]
+    KeywordSearch --> Fusion
+    Fusion --> Context[Grounded context and citations]
+    ProductTool[search_products tool call (when selected)] --> KeywordSearchProducts[Product Service keyword search]
+    ProductTool --> ProductQueryEmbed[Embed product query]
+    ProductQueryEmbed --> ProductSearch[Semantic product search]
+    ProductStore --> ProductSearch
+    KeywordSearchProducts --> ProductFusion[Merge with RRF]
+    ProductSearch --> ProductFusion
+    ProductFusion --> ProductCards[Product results]
+```
+
+Knowledge documents are chunked with heading-aware boundaries and contextual
+prefixes, then stored with both vector and full-text indexes. Retrieval fuses
+the top 20 candidates from each method with Reciprocal Rank Fusion (`k = 60`);
+the default path gates by cosine similarity, without an LLM reranker. Product
+events update the semantic index, while the Product Service's Elasticsearch
+index remains the keyword-search source. The `search_products` tool queries
+both sources and combines keyword and semantic results with RRF. KB retrieval
+is used for policy, selling-help, and account-help intents; marketplace-data
+intents use authorized tools. See [ADR 0002](./adr/0002-rag-vector-store.md)
+and the [vector-store backup and migration guide](./assistant-vector-store.md).
+
+### Assistant event flow
+
+```mermaid
+flowchart LR
+    Marketplace[Product and order services] -->|product.*, order.created, stock.*, payment.*| Exchange[RabbitMQ orders exchange]
+    Exchange --> Queue[assistant.events durable queue]
+    Queue --> Handlers[Idempotent assistant handlers]
+    Handlers --> ProductIndex[product_embeddings]
+    Handlers --> OrderProjection[assistant_order_projection]
+    Handlers --> Notifications[assistant_notifications]
+    KBEditors[Knowledge admin] -->|kb.document.updated| Exchange
+    Handlers -->|debounced re-ingestion| KBIndex[kb_chunks]
+    Ticket[Support ticket + outbox transaction] --> Relay[Outbox relay]
+    Relay -->|assistant.handoff.requested| Exchange
+    Exchange --> NotificationService[Notification Service]
+```
+
+Product events are thin: handlers fetch current product state before indexing,
+so delayed or reordered events do not restore stale listings. Order events
+update a ranked read model and create one notification for terminal failures.
+Consumer idempotency records are committed with handler writes; transient
+failures retry before dead-lettering. Support handoffs write a ticket and
+outbox row transactionally, then publish `assistant.handoff.requested` with
+broker confirmation. See [ADR 0007](./adr/0007-event-driven-assistant.md).
+Payload contracts for the Assistant-published routing keys are documented in
+[assistant-event-schemas.md](./assistant-event-schemas.md).
 
 ## Tests
 

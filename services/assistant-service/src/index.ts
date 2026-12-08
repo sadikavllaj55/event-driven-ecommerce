@@ -54,6 +54,7 @@ try {
 }
 
 const logger = createLogger(config);
+if (!config.MCP_JWT_SECRET) logger.info('MCP endpoint disabled; set MCP_JWT_SECRET to the API Gateway JWT_SECRET to enable it');
 const langfuseScorer =
   config.LANGFUSE_BASE_URL && config.LANGFUSE_PUBLIC_KEY && config.LANGFUSE_SECRET_KEY
     ? new LangfuseScoreClient({
@@ -207,6 +208,15 @@ const app = createApp({
   analytics: assistantAnalytics,
   onlineEvaluation,
   assistantManagement: { prompts: promptVariants, knowledge: knowledgeManagement },
+  mcp: config.MCP_JWT_SECRET
+    ? {
+        registry: tools,
+        tools: marketplaceTools,
+        jwtSecret: config.MCP_JWT_SECRET,
+        allowedHostnames: config.MCP_ALLOWED_HOSTS,
+        allowedOrigins: config.MCP_ALLOWED_ORIGINS,
+      }
+    : undefined,
   maxMessageChars: config.MAX_MESSAGE_CHARS,
   isShuttingDown: () => shuttingDown,
   notificationsPool: pg,

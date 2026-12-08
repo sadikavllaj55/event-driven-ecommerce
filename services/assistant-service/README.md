@@ -136,12 +136,40 @@ Outside Docker, set `DATABASE_URL=postgres://postgres:postgres@localhost:5433/ec
 
 ## Events (RabbitMQ)
 
-See [ADR 0007](../../docs/adr/0007-event-driven-assistant.md). Queue `assistant.events` on the `orders` exchange:
+See [ADR 0007](../../docs/adr/0007-event-driven-assistant.md) and the
+[Assistant event payload schemas](../../docs/assistant-event-schemas.md). Queue
+`assistant.events` on the `orders` exchange:
 
 - Consumes `product.*` (semantic product index), `order.created` / `stock.*` / `payment.*` (order read model + proactive notifications), `kb.document.updated` (re-ingest).
 - Idempotent handlers (dedupe key committed with the effects), retry tiers 1 s / 10 s / 60 s, then `assistant.events.dlq`.
 - Publishes `assistant.handoff.requested` through a transactional outbox (`assistant_outbox`).
 - Product index reconciliation runs at startup and every `PRODUCT_INDEX_RECONCILE_MS` (default 6 h); set `PRODUCT_SEMANTIC_SEARCH=false` to use keyword search only.
+
+## MCP server
+
+The Assistant Service exposes a stateless Streamable HTTP MCP endpoint at
+`http://localhost:8080/assistant/mcp` through the authenticated API Gateway.
+Set a strong `JWT_SECRET` in the project-root `.env` file; Compose passes the
+same value to the gateway and `MCP_JWT_SECRET`. The endpoint is disabled when
+`MCP_JWT_SECRET` is unset. Authenticate MCP requests with a Bearer access token
+from `POST /login`; tokens expire after one hour. The service verifies the JWT
+signature itself and rejects a forwarded `X-User-ID` that does not match the
+token subject. The service also validates the Host header against
+`MCP_ALLOWED_HOSTS` (default: `assistant-service,localhost,127.0.0.1`) and
+rejects Origin headers unless listed in `MCP_ALLOWED_ORIGINS`. If using a
+browser-based client, allow its origin in both `MCP_ALLOWED_ORIGINS` and the
+gateway's `FRONTEND_ORIGIN`. The gateway's assistant rate limit (20
+requests/minute) also applies.
+
+Outside Compose, set `MCP_JWT_SECRET` in the assistant-service environment to
+the same value as the API Gateway's `JWT_SECRET`. The read-only tools are
+`search_products`, `get_product`, `get_similar_products`, `get_categories`,
+`get_platform_settings`, `list_my_orders`, `get_order`, `get_my_cart`, and
+`list_my_favorites`; cart, favorites, and support-ticket mutations remain
+behind the app's explicit confirmation flow. This endpoint uses the existing
+JWT as a manually configured Bearer token and does not implement OAuth
+discovery/refresh. MCP clients that require OAuth are not supported by this
+initial integration.
 
 ## Performance & resilience
 

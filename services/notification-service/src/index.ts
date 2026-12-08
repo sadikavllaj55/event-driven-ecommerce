@@ -12,7 +12,7 @@ const RABBIT_URL =
 const USER_SERVICE_URL = process.env.USER_SERVICE_URL ?? 'http://localhost:8082';
 const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL ?? 'support@marketplace.local';
 
-// Handoff events carry no PII (assistant ADR 0005); the user's email is looked up at send time.
+// Handoff events omit email addresses; the user's email is looked up at send time.
 async function lookupUser(userId: string): Promise<{ email?: string; name?: string } | null> {
   try {
     const res = await fetch(`${USER_SERVICE_URL}/users/${encodeURIComponent(userId)}`, { signal: AbortSignal.timeout(5000) });

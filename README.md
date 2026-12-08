@@ -60,7 +60,6 @@ flowchart TD
     Assistant -->|marketplace tools| Product
     Assistant --> Order
     Assistant --> Cart
-    Assistant --> User
     Assistant -->|chat history + pgvector| PG
     Assistant --> Redis
     Assistant -->|local LLM + embeddings| Ollama[Ollama]
@@ -269,6 +268,9 @@ A single topic exchange (`orders`) routes all events. Failed messages route to a
 | `kb.document.updated`         | KB editors   | Assistant (re-ingest knowledge base)                     |
 
 `product.updated` / `status_changed` / `deleted` are thin events (`event_id`, `product_id`, `status`, `occurred_at`; AMQP `message_id` = `event_id`). Consumers fetch the current state. Event handling in the assistant is described in [ADR 0007](./docs/adr/0007-event-driven-assistant.md).
+
+Payload schemas for the Assistant-published `assistant.*` routing keys are in
+[assistant-event-schemas.md](./docs/assistant-event-schemas.md).
 
 ---
 
