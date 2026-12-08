@@ -190,6 +190,7 @@ const app = createApp({
   readyTimeoutMs: config.READY_CHECK_TIMEOUT_MS,
   metrics,
   assistant,
+  imageSearch: llmRouter,
   admission,
   actions: tools,
   memory: {

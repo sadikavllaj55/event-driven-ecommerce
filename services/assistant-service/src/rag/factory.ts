@@ -43,6 +43,14 @@ export function buildModelRouter(
         totalTimeoutMs: config.LLM_ROUTER_TIMEOUT_MS,
         concurrency: parallel * 2,
       },
+      vision: {
+        models: [config.ASSISTANT_MODEL_VISION],
+        firstTokenTimeoutMs: config.LLM_AGENT_FIRST_TOKEN_TIMEOUT_MS,
+        totalTimeoutMs: config.LLM_AGENT_TIMEOUT_MS,
+        concurrency: pool.size,
+        maxQueue: 4,
+        maxWaitMs: config.CHAT_MAX_WAIT_MS,
+      },
     },
   });
 }

@@ -58,6 +58,33 @@ export default function AdminAssistantManagement() {
       slug ? queryClient.invalidateQueries({ queryKey: queryKeys.adminKnowledgeDocument(user?.sub, slug) }) : Promise.resolve(),
     ]);
   };
+  const loadMarkdownFile = async (file: File) => {
+    if (!file.name.toLowerCase().endsWith('.md')) {
+      toast.error(t('Choose a Markdown .md file'));
+      return;
+    }
+    if (file.size > 60_000) {
+      toast.error(t('Markdown file must be 60 KB or smaller'));
+      return;
+    }
+    try {
+      const value = await file.text();
+      setMarkdownDraft({ slug: selectedSlug ?? null, value });
+      if (!selectedSlug) {
+        const fileSlug = file.name
+          .replace(/\.md$/i, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 80)
+          .replace(/-+$/g, '');
+        setDocumentSlug((current) => current.trim() || fileSlug);
+      }
+      toast.success(t('Markdown file loaded into draft'));
+    } catch (err) {
+      toast.error(t(getErrorMessage(err, t('Could not read Markdown file'))));
+    }
+  };
 
   const createVariant = useMutation({
     mutationFn: () => adminApi.createPromptVariant(name, instructions),
@@ -258,6 +285,20 @@ export default function AdminAssistantManagement() {
                 placeholder="buyer-shipping-guide"
               />
             </label>
+            <div className="mb-3 text-sm text-gray-700">
+              <label htmlFor="knowledge-markdown-file">{t('Upload Markdown file (.md, max 60 KB)')}</label>
+              <input
+                id="knowledge-markdown-file"
+                type="file"
+                accept=".md,text/markdown"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (file) void loadMarkdownFile(file);
+                }}
+                className="mt-1 block w-full text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-gray-700 hover:file:bg-gray-200"
+              />
+            </div>
             <label className="block text-sm text-gray-700">
               {t('Markdown with required front matter')}
               <textarea

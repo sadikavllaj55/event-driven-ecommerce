@@ -5,7 +5,7 @@
 | Intent | Examples | Handling | Data sources |
 |---|---|---|---|
 | `order_status` | "Where is my order?", "Why was my order cancelled?" | Tools | `list_my_orders`, `get_order` (saga timeline) |
-| `product_search` | "Nike sneakers size 42 under €50", "Find a jacket like this photo" | Tools + vision | `search_products`, `get_similar_products` |
+| `product_search` | "Nike sneakers size 42 under €50", "Find a jacket like this photo" | Tools; optional local vision describes uploaded images before text search | `search_products` (including image descriptions), `get_similar_products({ productId })` |
 | `product_question` | "Is this item still available?", "What condition is it?" | Tools | `get_product` |
 | `policy_question` | "How do returns work?", "What are the shipping fees?" | RAG | KB: shipping, returns, payments, fees |
 | `selling_help` | "How do I list an item?", "How do I pause a listing?" | RAG | KB: selling guide |

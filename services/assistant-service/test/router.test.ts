@@ -59,12 +59,30 @@ const roles = (models: string[], firstTokenTimeoutMs = 100) => ({
   agent: { models, firstTokenTimeoutMs, totalTimeoutMs: 1_000 },
   router: { models, firstTokenTimeoutMs, totalTimeoutMs: 1_000 },
   safety: { models, firstTokenTimeoutMs, totalTimeoutMs: 1_000 },
+  vision: { models, firstTokenTimeoutMs, totalTimeoutMs: 1_000 },
 });
 
 test('streams tokens, reports usage, and sends think:false only to thinking-capable models', async () => {
   const { fetchImpl, requests } = fakeOllama({
     qwen: { chunks: ['Hel', 'lo'], capabilities: ['completion', 'tools', 'thinking'] },
     llama: { chunks: ['Hi'] },
+  });
+
+  test('forwards image data to the configured vision model', async () => {
+    const { fetchImpl, requests } = fakeOllama({ 'qwen2.5vl:7b': { chunks: ['A red jacket.'] } });
+    const router = new ModelRouter({
+      host: 'http://ollama',
+      roles: roles(['qwen2.5vl:7b']),
+      logger,
+      fetch: fetchImpl,
+    });
+    const result = await router.chat({
+      role: 'vision',
+      task: 'image-search',
+      messages: [{ role: 'user', content: 'Describe the item.', images: ['encoded-image'] }],
+    });
+    assert.equal(result.content, 'A red jacket.');
+    assert.deepEqual((requests[0].body.messages as Array<{ images?: string[] }>)[0].images, ['encoded-image']);
   });
   const router = new ModelRouter({ host: 'http://ollama', roles: roles(['qwen']), logger, fetch: fetchImpl });
   const tokens: string[] = [];

@@ -32,6 +32,11 @@ interface ChatMessage {
   finishReason?: string | null;
 }
 
+interface AttachedImage {
+  file: File;
+  previewUrl: string;
+}
+
 interface Props {
   compact?: boolean;
   initialConversationId?: string | null;
@@ -39,6 +44,42 @@ interface Props {
   onActivity?: () => void;
   contextProductName?: string;
   focusOnVisible?: boolean;
+}
+
+interface SpeechRecognitionResult {
+  isFinal: boolean;
+  0: { transcript: string };
+}
+
+interface SpeechRecognitionResults {
+  length: number;
+  [index: number]: SpeechRecognitionResult;
+}
+
+interface SpeechRecognitionEventLike {
+  results: SpeechRecognitionResults;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: Event) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const browserWindow = window as Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return browserWindow.SpeechRecognition ?? browserWindow.webkitSpeechRecognition;
 }
 
 const defaultSuggestions = [
@@ -282,16 +323,20 @@ export default function AssistantChatPanel({
   contextProductName,
   focusOnVisible = false,
 }: Props) {
-  const { t } = useLocale();
+  const { locale, t } = useLocale();
   const [conversationId, setConversationId] = useState<string | null>(initialConversationId);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
+  const [selectedImage, setSelectedImage] = useState<AttachedImage | null>(null);
+  const [isListening, setIsListening] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(Boolean(initialConversationId));
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamStatus, setStreamStatus] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const abortRef = useRef<AbortController | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const speechRecognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const messageListRef = useRef<HTMLOListElement>(null);
   const latestAssistantMessage = [...messages].reverse().find((message) => message.role === 'assistant');
   const waitingForSupport = latestAssistantMessage?.finishReason === 'handoff';
@@ -300,7 +345,14 @@ export default function AssistantChatPanel({
     if (focusOnVisible) inputRef.current?.focus();
   }, [focusOnVisible]);
 
-  useEffect(() => () => abortRef.current?.abort(), []);
+  useEffect(() => () => {
+    abortRef.current?.abort();
+    speechRecognitionRef.current?.stop();
+  }, []);
+
+  useEffect(() => {
+    if (selectedImage) return () => URL.revokeObjectURL(selectedImage.previewUrl);
+  }, [selectedImage]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -441,17 +493,18 @@ export default function AssistantChatPanel({
     }
   }
 
-  async function sendMessage(text: string, addUserMessage = true) {
+  async function sendMessage(text: string, addUserMessage = true, image?: File) {
     const userText = text.trim();
-    if (!userText || isStreaming || loadingHistory) return;
+    if ((!userText && !image) || isStreaming || loadingHistory) return;
     const assistantKey = messageKey();
+    const userKey = messageKey();
     if (addUserMessage) {
       setMessages((current) => [
         ...current,
         {
-          key: messageKey(),
+          key: userKey,
           role: 'user',
-          content: userText,
+          content: userText || t('Find similar items in this image'),
           cards: [],
           citations: [],
         },
@@ -481,8 +534,21 @@ export default function AssistantChatPanel({
     abortRef.current = controller;
     let completed = false;
     try {
+      let messageToSend = userText;
+      if (image) {
+        setStreamStatus(t('Analyzing image…'));
+        const { description } = await assistantApi.describeImage(image, controller.signal);
+        const imagePrompt = t('Find similar items like this: {description}', { description });
+        messageToSend = [userText, imagePrompt].filter(Boolean).join('\n\n');
+        if (messageToSend.length > 2000) {
+          throw new Error(t('Shorten your message to include the image description.'));
+        }
+        if (addUserMessage) {
+          updateMessage(userKey, (message) => ({ ...message, content: messageToSend }));
+        }
+      }
       for await (const event of assistantApi.streamChat(
-        { message: userText, ...(conversationId ? { conversationId } : {}) },
+        { message: messageToSend, ...(conversationId ? { conversationId } : {}) },
         controller.signal,
       )) {
         applyEvent(assistantKey, event);
@@ -520,6 +586,64 @@ export default function AssistantChatPanel({
     abortRef.current?.abort();
   }
 
+  function toggleVoiceInput() {
+    if (isListening) {
+      speechRecognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+    const SpeechRecognition = getSpeechRecognitionConstructor();
+    if (!SpeechRecognition) return;
+    const recognition = new SpeechRecognition();
+    recognition.lang = locale === 'sq' ? 'sq-AL' : locale === 'de' ? 'de-DE' : 'en-US';
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      const transcript = Array.from({ length: event.results.length }, (_, index) => event.results[index])
+        .filter((result) => result.isFinal)
+        .map((result) => result[0].transcript.trim())
+        .filter(Boolean)
+        .join(' ');
+      if (transcript) {
+        setInput((current) => [current.trim(), transcript].filter(Boolean).join(' '));
+      }
+    };
+    recognition.onerror = () => {
+      setErrorMessage(t('Voice input failed. Check microphone permissions and try again.'));
+      setIsListening(false);
+      speechRecognitionRef.current = null;
+    };
+    recognition.onend = () => {
+      setIsListening(false);
+      speechRecognitionRef.current = null;
+    };
+    speechRecognitionRef.current = recognition;
+    try {
+      recognition.start();
+      setErrorMessage('');
+      setIsListening(true);
+    } catch {
+      speechRecognitionRef.current = null;
+      setErrorMessage(t('Could not start voice input. Check microphone permissions.'));
+    }
+  }
+
+  function selectImage(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    if (!['image/jpeg', 'image/png'].includes(file.type)) {
+      setErrorMessage(t('Choose a JPEG or PNG image.'));
+      return;
+    }
+    if (file.size === 0 || file.size > 2 * 1024 * 1024) {
+      setErrorMessage(t('Image must be non-empty and 2 MB or smaller.'));
+      return;
+    }
+    setErrorMessage('');
+    setSelectedImage({ file, previewUrl: URL.createObjectURL(file) });
+  }
+
   function regenerate(messageKeyToReplace: string) {
     const lastUserMessage = [...messages].reverse().find((message) => message.role === 'user');
     if (!lastUserMessage) return;
@@ -543,8 +667,10 @@ export default function AssistantChatPanel({
   function submitForm(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = input;
+    const image = selectedImage?.file;
     setInput('');
-    void sendMessage(text);
+    setSelectedImage(null);
+    void sendMessage(text, true, image);
   }
 
   const suggestions = contextProductName
@@ -638,10 +764,27 @@ export default function AssistantChatPanel({
       )}
 
       <form onSubmit={submitForm} className="border-t border-[var(--market-border)] p-3">
+        {selectedImage && (
+          <div className="mb-3 flex items-center gap-3 rounded-lg border border-[var(--market-border)] p-2">
+            <img src={selectedImage.previewUrl} alt={selectedImage.file.name} className="h-14 w-14 rounded object-cover" />
+            <span className="min-w-0 flex-1 text-sm text-gray-700">
+              <span className="block truncate">{selectedImage.file.name}</span>
+              <span className="block text-xs text-gray-500">{t('The image is analyzed locally and is not stored.')}</span>
+            </span>
+            <button
+              type="button"
+              aria-label={t('Remove image')}
+              onClick={() => setSelectedImage(null)}
+              className="rounded px-2 py-1 text-sm text-[var(--market-primary)] underline"
+            >
+              {t('Remove')}
+            </button>
+          </div>
+        )}
         <label htmlFor="assistant-message" className="sr-only">
           {t('Message the assistant')}
         </label>
-        <div className="flex items-end gap-2">
+        <div className="flex flex-wrap items-end gap-2">
           <textarea
             ref={inputRef}
             id="assistant-message"
@@ -651,8 +794,38 @@ export default function AssistantChatPanel({
             rows={2}
             placeholder={t('Ask a question…')}
             disabled={loadingHistory}
-            className="max-h-36 min-h-11 flex-1 resize-y rounded-xl border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:border-[var(--market-primary)] focus:ring-2 focus:ring-[var(--market-primary)]/20 disabled:bg-gray-100"
+            className="max-h-36 min-h-11 min-w-0 basis-full flex-1 resize-y rounded-xl border border-gray-300 px-3 py-2.5 text-sm text-gray-900 outline-none placeholder:text-gray-400 focus:border-[var(--market-primary)] focus:ring-2 focus:ring-[var(--market-primary)]/20 disabled:bg-gray-100 sm:basis-0"
           />
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/jpeg,image/png"
+            aria-label={t('Choose an image to find similar items')}
+            disabled={isStreaming || loadingHistory}
+            onChange={selectImage}
+            className="sr-only"
+          />
+          <button
+            type="button"
+            aria-label={t('Attach an image')}
+            disabled={isStreaming || loadingHistory}
+            onClick={() => imageInputRef.current?.click()}
+            className="min-h-11 rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          >
+            {t('Image')}
+          </button>
+          {getSpeechRecognitionConstructor() && (
+            <button
+              type="button"
+              aria-label={isListening ? t('Stop voice input') : t('Start voice input')}
+              aria-pressed={isListening}
+              disabled={isStreaming || loadingHistory}
+              onClick={toggleVoiceInput}
+              className="min-h-11 rounded-xl border border-gray-300 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            >
+              {isListening ? t('Listening…') : t('Voice')}
+            </button>
+          )}
           {isStreaming ? (
             <button
               type="button"
@@ -664,13 +837,18 @@ export default function AssistantChatPanel({
           ) : (
             <button
               type="submit"
-              disabled={!input.trim() || loadingHistory}
+              disabled={(!input.trim() && !selectedImage) || loadingHistory}
               className="min-h-11 rounded-xl bg-[var(--market-primary)] px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--market-primary-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--market-primary)]"
             >
               {t('Send')}
             </button>
           )}
         </div>
+        {getSpeechRecognitionConstructor() && (
+          <p className="mt-2 text-xs text-gray-500">
+            {t('Voice input uses your browser speech service and requires microphone permission.')}
+          </p>
+        )}
         <div className="mt-2 flex items-center justify-between gap-3 text-xs text-gray-500">
           <span>{t('Assistant responses can be inaccurate. Verify important details.')}</span>
           <button

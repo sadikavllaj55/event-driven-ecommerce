@@ -115,7 +115,7 @@ flowchart TD
 - [x] Define tools as zod schemas, then auto-convert them to Ollama `tools` JSON Schema.
 - [x] Read tools:
   - `search_products({ query, category, brand, size, condition, priceMin, priceMax, sort })` → Product Service / Elasticsearch
-  - `get_product({ productId })`, `get_similar_products({ productId | imageUrl })`
+  - `get_product({ productId })`, `get_similar_products({ productId })`; image uploads are described by the optional vision model and searched through `search_products({ query })`.
   - `list_my_orders({ status?, limit })`, `get_order({ orderId })` with **saga timeline** (stock reserved → payment → confirmed/compensated)
   - `get_my_cart()`, `list_my_favorites()`
   - `get_categories()`, `get_platform_settings()` (shipping fees, return window)
@@ -140,7 +140,7 @@ flowchart TD
 - [x] **Metadata filtering**: language, audience (buyer/seller), freshness.
 - [x] **Citations**: the answer includes `[1]`, `[2]` linked to source sections, shown as expandable sources in the UI.
 - [x] Idempotent ingestion CLI that skips unchanged documents by checksum: `npm run kb:ingest`.
-- [ ] Admin page to upload, edit, and re-index knowledge docs. Deferred to Phase 12 (Admin Prompt & KB management); for now docs are reviewed in git and ingested automatically.
+- [x] Admin page to upload, edit, and re-index knowledge docs. The Phase 12 management page imports Markdown files into the editor; saving validates and re-indexes the document.
 - [x] Retrieval eval `npm run kb:eval`: hit@5 0.93, MRR 0.80, p50 33 ms. Two-stage grounding verification (lexical + LLM) removes false rejections of correct answers.
 
 ## Phase 6 — Event-Driven Indexing (RabbitMQ)
@@ -204,7 +204,7 @@ flowchart TD
 - [x] Rich cards: product suggestions (add-to-cart / favorite), order saga timeline, and citations.
 - [x] **Confirmation dialogs** for write actions proposed by the agent.
 - [x] Quick replies and product-context suggestions.
-- [ ] **Image upload** for "find similar items" remains deferred until the optional vision model can run reliably. **Voice input** (Web Speech API) is optional.
+- [x] **Image upload** for "find similar items" uses the optional local vision model; image bytes are not stored. **Voice input** uses the browser's Web Speech API when available.
 - [x] 👍/👎 feedback with optional comment; "Talk to a human" handoff request.
 - [x] Accessibility: ARIA live region and keyboard-accessible controls; responsive mobile layout.
 - [x] Dark mode with system preference, a persisted light/dark override, and a theme selector.
@@ -216,7 +216,7 @@ flowchart TD
 - [x] `support_tickets` with a conversation transcript, AI summary, detected intent, and sentiment.
 - [x] Admin page **Support Inbox**: list or claim tickets, reply (delivered into the user's chat), resolve.
 - [x] Admin **Assistant Analytics**: volume, intents, resolution rate, handoff rate, CSAT, top unanswered questions (to drive new KB docs), latency, and token usage.
-- [x] Admin **Prompt & KB management**: versioned system prompts and A/B test variants.
+- [x] Admin **Prompt & KB management**: versioned system prompts, A/B test variants, and Markdown knowledge-document import, editing, validation, and re-indexing.
 
 ## Phase 13 — Observability
 

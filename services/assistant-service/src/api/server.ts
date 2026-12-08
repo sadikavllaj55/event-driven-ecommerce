@@ -22,6 +22,8 @@ import type { KnowledgeManagementService } from '../rag/knowledgeManagement.ts';
 import type { AssistantMetrics } from '../observability/metrics.ts';
 import type { OnlineEvaluationService } from '../evals/onlineEvaluation.ts';
 import { mcpRouter, type McpRouterDeps } from './routes/mcp.ts';
+import { imageSearchRouter } from './routes/imageSearch.ts';
+import type { LlmGateway } from '../llm/router.ts';
 
 export interface AppDeps {
   logger: Logger;
@@ -31,6 +33,7 @@ export interface AppDeps {
   isShuttingDown: () => boolean;
   version?: string;
   assistant?: Pick<Assistant, 'run'>;
+  imageSearch?: Pick<LlmGateway, 'chat'>;
   maxMessageChars?: number;
   actions?: Pick<ToolRegistry, 'confirm'>;
   notificationsPool?: pg.Pool;
@@ -67,6 +70,7 @@ export function createApp(deps: AppDeps): Express {
   );
 
   if (deps.assistant) app.use(chatRouter(deps.assistant, deps.maxMessageChars ?? 2_000, deps.memory, deps.admission, deps.metrics, deps.onlineEvaluation));
+  if (deps.imageSearch) app.use(imageSearchRouter(deps.imageSearch));
   if (deps.conversations) app.use(conversationsRouter(deps.conversations, deps.metrics));
   if (deps.actions) app.use(actionsRouter(deps.actions));
   if (deps.notificationsPool) app.use(notificationsRouter(deps.notificationsPool));

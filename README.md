@@ -313,6 +313,14 @@ ollama pull llama-guard3:1b
 ollama create marketplace-assistant -f services/assistant-service/ollama/Modelfile
 ```
 
+Image-based item search is optional and uses the local `qwen2.5vl:7b` vision
+model. Install it with `ollama pull qwen2.5vl:7b` (or
+`scripts/ollama/pull-models.sh --optional`); it is not required for normal
+assistant startup. Image-based item search accepts JPEG/PNG images up to 2 MB
+and analyzes them locally without storing the image. Voice input is offered in
+browsers that support the Web Speech API, uses the browser's speech service,
+and requires microphone permission.
+
 Manual pulls do not verify the repository's model digest pins; prefer the
 setup script for a reproducible installation. Model names and pins are in
 [`models.env`](./services/assistant-service/ollama/models.env) and

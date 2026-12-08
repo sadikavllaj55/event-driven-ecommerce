@@ -110,3 +110,59 @@ it('versions prompt variants, saves traffic splits, and re-indexes knowledge Mar
   unmount();
   client.clear();
 });
+
+it('loads a Markdown file into a new knowledge document draft for indexing', async () => {
+  let saved: { slug: string; markdown: string } | undefined;
+  const document = {
+    id: 'cb795ad1-dd57-481d-b1ab-f1b2ea98adf4',
+    slug: 'marketplace-guide',
+    title: 'Marketplace guide',
+    source: 'Verified business source',
+    lang: 'en',
+    audience: 'all',
+    url: null,
+    version: 1,
+    updated_at: '2026-12-07',
+    ingested_at: '2026-12-07T10:00:00.000Z',
+    enabled: true,
+    chunk_count: 1,
+  };
+  server.use(
+    http.get(`${base}/admin/assistant-prompts`, () => HttpResponse.json({ variants: [] })),
+    http.get(`${base}/admin/knowledge-documents`, () => HttpResponse.json({ documents: [] })),
+    http.put(`${base}/admin/knowledge-documents/:slug`, async ({ request, params }) => {
+      saved = {
+        slug: String(params.slug),
+        markdown: (await request.json() as { markdown: string }).markdown,
+      };
+      return HttpResponse.json({ ...document, ...saved });
+    }),
+  );
+  localStorage.setItem('token', tokenFor(adminId, 'admin'));
+  renderApp(<AdminAssistantManagement />, '/admin/assistant-management');
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: /New document/ }));
+
+  const fileContents = `---
+title: Marketplace guide
+lang: en
+audience: all
+updated_at: 2026-12-07
+source: Verified business source
+---
+
+## Overview
+
+Verified marketplace facts.
+`;
+  await user.upload(
+    screen.getByLabelText('Upload Markdown file (.md, max 60 KB)'),
+    new File([fileContents], 'marketplace-guide.md', { type: 'text/markdown' }),
+  );
+  await waitFor(() => {
+    expect(screen.getByLabelText('Document slug')).toHaveValue('marketplace-guide');
+    expect(screen.getByLabelText('Markdown with required front matter')).toHaveValue(fileContents);
+  });
+  await user.click(screen.getByRole('button', { name: 'Validate and index' }));
+  await waitFor(() => expect(saved).toEqual({ slug: 'marketplace-guide', markdown: fileContents }));
+});

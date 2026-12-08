@@ -4,6 +4,7 @@ import {
   assistantConversationListSchema,
   assistantConversationSchema,
   assistantConversationSummarySchema,
+  assistantImageSearchResponseSchema,
   assistantStreamPayloadSchemas,
 } from './schemas';
 import type { z } from 'zod';
@@ -149,6 +150,33 @@ export const assistantApi = {
       `/assistant/messages/${encodeURIComponent(messageId)}/feedback`,
       { rating, ...(comment?.trim() ? { comment: comment.trim() } : {}) },
     );
+  },
+
+  async describeImage(file: File, signal?: AbortSignal) {
+    const token = localStorage.getItem('token');
+    if (!token) throw new Error('Sign in to use the assistant.');
+    const body = await file.arrayBuffer();
+    const response = await fetch(api.getUri({ url: '/assistant/image-search' }), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': file.type,
+        Accept: 'application/json',
+      },
+      body,
+      signal,
+    });
+    if (response.status === 401) unauthorized();
+    if (!response.ok) {
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        body = undefined;
+      }
+      throw new Error(errorMessage(response.status, body));
+    }
+    return assistantImageSearchResponseSchema.parse(await response.json());
   },
 
   async confirmAction(actionId: string, signal?: AbortSignal) {

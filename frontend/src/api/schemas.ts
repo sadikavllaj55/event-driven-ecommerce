@@ -153,6 +153,9 @@ export const assistantIntentSchema = z.enum([
   'chitchat',
   'out_of_scope',
 ]);
+export const assistantImageSearchResponseSchema = z.object({
+  description: z.string().trim().min(1).max(800),
+});
 export const assistantFinishReasonSchema = z.enum([
   'answered',
   'clarify',

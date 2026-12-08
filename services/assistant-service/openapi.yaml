@@ -101,6 +101,53 @@ paths:
         default:
           $ref: '#/components/responses/ServerError'
 
+  /assistant/image-search:
+    post:
+      tags: [Chat]
+      summary: Describe a marketplace item in an image for a text-based product search
+      description: |
+        Sends the image to the locally configured optional Ollama vision model.
+        Image bytes are not persisted. JPEG and PNG images are limited to 2 MiB
+        and 4096 pixels per dimension.
+      operationId: describeImageForSearch
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+              maxLength: 2097152
+          image/png:
+            schema:
+              type: string
+              format: binary
+              maxLength: 2097152
+      responses:
+        '200':
+          description: A concise item description to use as product-search context.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [description]
+                properties:
+                  description:
+                    type: string
+                    maxLength: 800
+        '400':
+          description: Empty, malformed, or unsupported image content.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: Image byte size or dimensions exceed the limit.
+        '415':
+          description: Only JPEG and PNG images are accepted.
+        '503':
+          description: The optional vision model is unavailable.
+        default:
+          $ref: '#/components/responses/ServerError'
+
   /assistant/conversations:
     get:
       tags: [Conversations]
