@@ -114,6 +114,122 @@ async function mockApi(page: Page) {
   return { checkoutCount: () => checkouts };
 }
 
+test('closet renders when navigating but stops rendering when idle', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+  const canvas = page.locator('canvas');
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error('Viewport is unavailable');
+  await expect(canvas).toBeVisible();
+  await expect.poll(() => canvas.evaluate((element) => element.clientWidth))
+    .toBe(viewport.width);
+  const canvasBox = await canvas.boundingBox();
+  const navBox = await page.getByRole('navigation', { name: 'Main navigation' }).boundingBox();
+  expect(canvasBox).not.toBeNull();
+  expect(navBox).not.toBeNull();
+  if (!canvasBox || !navBox) throw new Error('Hero elements are not visible');
+  expect(canvasBox.x).toBe(0);
+  expect(canvasBox.y).toBe(0);
+  expect(canvasBox.height).toBeGreaterThanOrEqual(viewport.height);
+  expect(navBox.y).toBeGreaterThanOrEqual(canvasBox.y);
+  expect(navBox.y + navBox.height).toBeLessThan(canvasBox.y + canvasBox.height);
+  await canvas.evaluate((element) => {
+    const gl = element.getContext('webgl2') ?? element.getContext('webgl');
+    if (!gl) throw new Error('WebGL is unavailable');
+    const drawElements = gl.drawElements;
+    element.dataset.draws = '0';
+    gl.drawElements = (mode: number, count: number, type: number, offset: number) => {
+      element.dataset.draws = String(Number(element.dataset.draws) + 1);
+      return drawElements.call(gl, mode, count, type, offset);
+    };
+  });
+  const drawCount = () => canvas.evaluate((element) => Number(element.dataset.draws));
+  await page.waitForTimeout(2000);
+  const idleDraws = await drawCount();
+  await page.waitForTimeout(500);
+  expect(await drawCount()).toBe(idleDraws);
+
+  const before = await canvas.screenshot();
+  await page.getByRole('region', { name: /Interactive closet/ }).focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+  await expect.poll(drawCount).toBeGreaterThan(idleDraws);
+  await page.waitForTimeout(2000);
+  expect((await canvas.screenshot()).equals(before)).toBe(false);
+  const settledDraws = await drawCount();
+  await page.waitForTimeout(500);
+  expect(await drawCount()).toBe(settledDraws);
+
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
+  await expect(canvas).toHaveCSS('touch-action', 'pan-y');
+  await page.keyboard.press('ArrowLeft');
+  await expect(canvas).toHaveCSS('touch-action', 'none');
+});
+
+test('fullscreen closet preserves browsing and other page layouts', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Browse items', exact: true }).first().click();
+  await expect(page).toHaveURL(/#browse$/);
+  await expect(page.getByRole('heading', { name: 'Browse items' })).toBeVisible();
+  await page.getByRole('link', { name: 'Log in', exact: true }).click();
+  await expect(page).toHaveURL('/login');
+  const header = await page.getByRole('banner').boundingBox();
+  const main = await page.getByRole('main').boundingBox();
+  if (!header || !main) throw new Error('Page layout is not visible');
+  expect(main.y).toBeGreaterThanOrEqual(header.y + header.height);
+});
+
+test('closet section controls navigate between kids, women, and men', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+  const sections = page.getByRole('group', { name: 'Explore closet sections' });
+  const kids = sections.getByRole('button', { name: 'Kids' });
+  const women = sections.getByRole('button', { name: 'Women' });
+  const men = sections.getByRole('button', { name: 'Men', exact: true });
+  const canvas = page.locator('canvas');
+
+  await expect(kids).toHaveAttribute('aria-pressed', 'true');
+  await expect(canvas).toBeVisible();
+  await page.waitForTimeout(1500);
+  const kidsView = await canvas.screenshot();
+  await women.click();
+  await expect(women).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(1500);
+  const womenView = await canvas.screenshot();
+  expect(womenView.equals(kidsView)).toBe(false);
+  await men.click();
+  await expect(men).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(1500);
+  expect((await canvas.screenshot()).equals(womenView)).toBe(false);
+  await kids.click();
+  await expect(kids).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('closet wheel and drag controls allow scrolling past the end', async ({ page }) => {
+  await mockApi(page);
+  await page.goto('/');
+  const canvas = page.locator('canvas');
+  await expect(canvas).toBeVisible();
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error('Viewport is unavailable');
+  await expect.poll(() => canvas.evaluate((element) => element.clientWidth))
+    .toBe(viewport.width);
+  await page.mouse.move(viewport.width * 0.8, viewport.height * 0.4);
+  await page.mouse.wheel(0, 5000);
+  await expect(canvas).toHaveCSS('touch-action', 'pan-y');
+  expect(await page.evaluate<number>('window.scrollY')).toBe(0);
+
+  await page.mouse.down();
+  await page.mouse.move(viewport.width * 0.5, viewport.height * 0.4);
+  await page.mouse.up();
+  await expect(canvas).toHaveCSS('touch-action', 'none');
+
+  await page.mouse.wheel(0, 5000);
+  await expect(canvas).toHaveCSS('touch-action', 'pan-y');
+  await page.mouse.wheel(0, 500);
+  await expect.poll(() => page.evaluate<number>('window.scrollY')).toBeGreaterThan(0);
+});
+
 test('guests browse without redirecting and invalid login stays recoverable', async ({
   page,
 }) => {
