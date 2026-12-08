@@ -1,0 +1,5 @@
+{
+  "files.exclude": {
+    "services/api-gateway/node_modules": true
+  }
+}
